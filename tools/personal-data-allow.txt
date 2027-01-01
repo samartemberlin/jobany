@@ -1,0 +1,18 @@
+# Allow list for check-personal-data.
+# One plain pattern per line (flags g and u are added automatically).
+# Blank lines and # comments are ignored.
+# A finding is suppressed only when an allow match covers the finding's exact character range.
+# Domain patterns end with (?!\.?[\w-]): a trailing sentence period is not a new label,
+# but a genuine extra subdomain label still triggers a finding.
+
+# Placeholder addresses in examples and tests.
+[\w.%+-]+@example\.com(?!\.?[\w-])
+[\w.%+-]+@users\.noreply\.github\.com(?!\.?[\w-])
+
+# Standard GitHub addresses: noreply sender and SSH remote.
+noreply@github\.com(?!\.?[\w-])
+git@github\.com(?!\.?[\w-])
+
+# Dependabot's own bot address in its Signed-off-by footer.
+# Lookbehind covers only the support@ address itself, not any preceding email on the same line.
+(?<=Signed-off-by:.*)support@github\.com(?!\.?[\w-])

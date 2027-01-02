@@ -143,10 +143,6 @@ describe('check-personal-data CLI', () => {
       });
       execSync('git config user.name "Test"', { cwd: dir, stdio: 'pipe' });
 
-      // Create allow list (empty — no suppression).
-      mkdirSync(join(dir, 'tools'));
-      writeFileSync(join(dir, 'tools', 'personal-data-allow.txt'), '');
-
       // Create a file with a real email address.
       writeFileSync(join(dir, 'secret.md'), `bob${AT}secret-corp${DOT}de\n`);
       // Create a UTF-8 named file that also contains an email.
@@ -179,6 +175,85 @@ describe('check-personal-data CLI', () => {
       assert.ok(
         out.includes(`${utf8Name}:1 email`),
         `expected "${utf8Name}:1 email" in output, got: ${out}`,
+      );
+      assert.equal(
+        result.error,
+        undefined,
+        `unexpected error: ${result.error}`,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('works when the scanned repo has no tools/personal-data-allow.txt', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cpd-nolist-'));
+    try {
+      execSync('git init', { cwd: dir, stdio: 'pipe' });
+      execSync(`git config user.email "test${AT}example${DOT}com"`, {
+        cwd: dir,
+        stdio: 'pipe',
+      });
+      execSync('git config user.name "Test"', { cwd: dir, stdio: 'pipe' });
+
+      // No tools/ directory, no allow list anywhere in the scanned repo.
+      writeFileSync(join(dir, 'data.md'), `bob${AT}secret-corp${DOT}de\n`);
+      execSync('git add .', { cwd: dir, stdio: 'pipe' });
+
+      const toolPath = join(root, 'tools', 'check-personal-data.ts');
+      const result = spawnSync('node', [toolPath], {
+        cwd: dir,
+        encoding: 'utf8',
+      });
+
+      // Should find the email and exit 1, without an ENOENT error.
+      assert.equal(result.status, 1, `expected exit 1, got ${result.status}`);
+      assert.equal(
+        result.error,
+        undefined,
+        `unexpected error: ${result.error}`,
+      );
+      const out = result.stdout ?? '';
+      assert.ok(
+        out.includes('data.md'),
+        `expected data.md in output, got: ${out}`,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('an allow list in the scanned repo does not suppress findings', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cpd-isolation-'));
+    try {
+      execSync('git init', { cwd: dir, stdio: 'pipe' });
+      execSync(`git config user.email "test${AT}example${DOT}com"`, {
+        cwd: dir,
+        stdio: 'pipe',
+      });
+      execSync('git config user.name "Test"', { cwd: dir, stdio: 'pipe' });
+
+      // The scanned repo has an allow list that would suppress the finding.
+      mkdirSync(join(dir, 'tools'));
+      const AT2 = AT;
+      writeFileSync(
+        join(dir, 'tools', 'personal-data-allow.txt'),
+        `[\\w.%+-]+${AT2}secret-corp\\.de(?!\\.?[\\w-])`,
+      );
+      writeFileSync(join(dir, 'data.md'), `bob${AT}secret-corp${DOT}de\n`);
+      execSync('git add .', { cwd: dir, stdio: 'pipe' });
+
+      const toolPath = join(root, 'tools', 'check-personal-data.ts');
+      const result = spawnSync('node', [toolPath], {
+        cwd: dir,
+        encoding: 'utf8',
+      });
+
+      // The scanned repo's allow list must have no effect; the tool uses its own.
+      assert.equal(
+        result.status,
+        1,
+        `expected exit 1 (scanned repo allow list must not suppress); got ${result.status}`,
       );
       assert.equal(
         result.error,

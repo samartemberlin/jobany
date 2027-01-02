@@ -2,14 +2,17 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
+import { judge } from '../../../src/filter/judge.ts';
 import { jobKey } from '../../../src/pipeline/keys.ts';
 import {
   fetchPageSources,
   findJobObjects,
   jobFromJsonLd,
   listingLinks,
+  type PageSource,
   parseEmbeddedJobs,
 } from '../../../src/pipeline/sources/pages.ts';
+import { filters, job } from '../../filter/helpers.ts';
 
 const next = (data: unknown): string =>
   `<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script></html>`;
@@ -64,10 +67,10 @@ test('parseEmbeddedJobs: Greenhouse-shaped jobs in __NEXT_DATA__, one row per jo
   assert.equal(rows[0]!.company, 'Acme');
   assert.equal(rows[0]!.source, 'page:Acme');
   assert.equal(jobKey(rows[0]!.url), jobKey(rows[1]!.url)); // ...but one job key per Greenhouse id
-  assert.deepEqual(
-    parseEmbeddedJobs('<html>no data</html>', { name: 'x' }),
-    [],
-  );
+  const parse = (page: string) => parseEmbeddedJobs(page, { name: 'x' });
+  assert.throws(() => parse('<html>no data</html>'), /no job list/);
+  assert.throws(() => parse(html.split('{').join('')), /broken/);
+  assert.deepEqual(parse(next({})), []);
 });
 
 test('gh_jid keys: same job in every language collapses', () => {
@@ -119,49 +122,205 @@ test('jobFromJsonLd maps place, remote and organisation', () => {
   );
 });
 
-test('fetchPageSources: paging stops when nothing new, keep_location trims, failures are isolated and reported', async () => {
-  const pages: Record<string, string> = {
-    1: next({
-      jobs: [gh(1, 'Office Assistant', 'Berlin'), gh(2, 'Driver', 'Vilnius')],
-    }),
-    2: next({ jobs: [gh(1, 'Office Assistant', 'Berlin')] }),
-  };
-  const fetchImpl = async (u: string) => {
-    if (u.includes('broken'))
-      return { ok: false, status: 503, url: u, text: async () => '' };
-    const m = /page=(\d)/.exec(u);
-    const page = m ? m[1]! : '1';
-    return {
-      ok: true,
-      status: 200,
-      url: u,
-      text: async () => pages[page] ?? '',
-    };
-  };
-  const logs: string[] = [];
-  const rows = await fetchPageSources(
+test('parseEmbeddedJobs: jobs that differ only in the query of their address are not one job', () => {
+  const at = (id: number) => ({
+    title: 'Cook',
+    url: `https://x.example/job?utm_source=${id}&id=${id}`,
+  });
+  const rows = parseEmbeddedJobs(next([at(1), at(2), at(1)]), { name: 'x' });
+  assert.equal(rows.length, 2);
+});
+
+test('jobFromJsonLd: every place once, and remote is said', () => {
+  const at = (addressLocality: string, addressRegion?: string) => ({
+    address: { addressLocality, addressRegion },
+  });
+  const cases: [unknown, unknown, string][] = [
     [
-      {
-        name: 'Acme',
-        type: 'embedded-json',
-        url: 'https://careers.example.com/?page={page}',
-        max_pages: 3,
-        keep_location: 'Berlin',
-      },
-      {
-        name: 'Broken',
-        type: 'embedded-json',
-        url: 'https://broken',
-        max_pages: 1,
-      },
+      [at('Munich'), at('Berlin', 'BE'), at('Munich')],
+      '',
+      'Munich; Berlin, BE',
     ],
-    { fetchImpl, sleep: async () => {}, log: (m) => logs.push(m) },
+    [[at('Munich'), at('Berlin')], 'TELECOMMUTE', 'Munich; Berlin (Remote)'],
+    [[{ address: 'Berlin &amp; more' }, {}, null], [], 'Berlin & more'],
+    [undefined, ['TELECOMMUTE'], 'Remote'],
+    [at(''), undefined, ''],
+  ];
+  for (const [jobLocation, jobLocationType, location] of cases)
+    assert.equal(
+      jobFromJsonLd(
+        { title: 'T', jobLocation, jobLocationType },
+        { name: 'N', url: 'u' },
+      ).location,
+      location,
+    );
+});
+
+test('jobFromJsonLd: a remote job says from which country', () => {
+  const where = (job: object) =>
+    jobFromJsonLd(
+      { title: 'T', jobLocationType: 'TELECOMMUTE', ...job },
+      { name: 'N', url: 'u' },
+    ).location;
+  const at = (addressLocality: string, addressCountry: unknown) => ({
+    jobLocation: { address: { addressLocality, addressCountry } },
+  });
+  assert.equal(where(at('New York', 'US')), 'New York, US (Remote)');
+  assert.equal(where(at('Berlin', { name: 'DE' })), 'Berlin, DE (Remote)');
+  const applicantLocationRequirements = [{ name: 'USA' }, { name: 'Canada' }];
+  assert.equal(
+    where({ applicantLocationRequirements }),
+    'USA; Canada (Remote)',
   );
-  assert.equal(rows.length, 1); // Berlin only
-  assert.ok(logs.some((l) => l.includes('1 of 2 jobs left out')));
-  assert.equal(rows[0]!.location, 'Berlin');
-  assert.equal(rows.errors.length, 1);
-  assert.ok(logs.some((l) => l.includes('Broken')));
+  // Not remote: the town is enough.
+  assert.equal(
+    where({ ...at('Berlin', 'DE'), jobLocationType: undefined }),
+    'Berlin',
+  );
+  const places = { keep: ['Berlin', 'Remote'], drop: ['US', 'USA', 'Canada'] };
+  const rule = (location: string) =>
+    judge(job({ location }), filters({ places })).rule;
+  assert.equal(rule('New York, US (Remote)'), 'PLACE');
+  assert.equal(rule('USA; Canada (Remote)'), 'PLACE');
+  assert.equal(rule('Berlin, DE (Remote)'), null);
+  assert.equal(rule('Germany (Remote)'), null);
+});
+
+/** `answers` by address; a number is a failed request. */
+async function read(
+  source: Partial<PageSource>,
+  answers: Record<string, string | number>,
+) {
+  const logs: string[] = [];
+  const asked: string[] = [];
+  const url = 'https://x.example/?page={page}';
+  const rows = await fetchPageSources(
+    [{ name: 'Acme', type: 'embedded-json', url, ...source }],
+    {
+      fetchImpl: async (u) => {
+        asked.push(u);
+        const a = answers[u.replace('https://x.example', '')] ?? 404;
+        return {
+          ok: typeof a === 'string',
+          status: typeof a === 'string' ? 200 : a,
+          url: u,
+          text: async () => String(a),
+        };
+      },
+      sleep: async () => {},
+      log: (l) => logs.push(l),
+    },
+  );
+  for (const { error } of rows.errors)
+    assert.ok(logs.includes(`page source "Acme" failed: ${error}`));
+  return {
+    titles: rows.map((r) => r.title),
+    errors: rows.errors.map((e) => e.error),
+    asked: asked.length,
+    logs,
+  };
+}
+const list = (...ids: number[]) =>
+  next(ids.map((id) => gh(id, `Job ${id}`, 'Vilnius')));
+
+test('pages: paging stops when nothing is new, and jobs anywhere are kept', async () => {
+  const r = await read(
+    { max_pages: 5 },
+    { '/?page=1': list(1, 2), '/?page=2': list(2, 3), '/?page=3': list(3) },
+  );
+  assert.deepEqual(r.titles, ['Job 1', 'Job 2', 'Job 3']);
+  assert.deepEqual([r.errors, r.asked], [[], 3]);
+});
+
+test('pages: a list page that fails or has no list is an error, the pages before it stay', async () => {
+  for (const [second, error] of [
+    [503, 'page 2: HTTP 503'],
+    ['<html>wall</html>', 'page 2: no job list in the page'],
+  ] as const) {
+    const r = await read(
+      { max_pages: 5 },
+      { '/?page=1': list(1), '/?page=2': second },
+    );
+    assert.deepEqual([r.titles, r.errors], [['Job 1'], [error]]);
+  }
+});
+
+test('pages: if only the look behind max_pages fails, it is no error', async () => {
+  const pages = { '/?page=1': list(1), '/?page=2': 404 };
+  const { titles, errors, logs } = await read({ max_pages: 1 }, pages);
+  assert.deepEqual([titles, errors], [['Job 1'], []]);
+  assert.ok(logs.some((l) => /can't tell if there are more/.test(l)));
+  // A page that is wanted is one.
+  const wanted = await read({ max_pages: 2 }, pages);
+  assert.deepEqual(wanted.errors, ['page 2: HTTP 404']);
+});
+
+test('pages: more jobs behind max_pages are an error, a list that ends there is none', async () => {
+  const pages = {
+    '/?page=1': list(1),
+    '/?page=2': list(2),
+    '/?page=3': list(),
+  };
+  const all = await read({ max_pages: 2 }, pages);
+  assert.deepEqual([all.titles, all.errors], [['Job 1', 'Job 2'], []]);
+  for (const max_pages of [1, undefined]) {
+    const cut = await read({ max_pages }, pages);
+    assert.deepEqual(
+      [cut.titles, cut.errors],
+      [['Job 1'], ['stopped at max_pages = 1, but there are more jobs']],
+    );
+  }
+  // Without {page} there is only one page.
+  const one = await read(
+    { url: 'https://x.example/all', max_pages: 3 },
+    { '/all': list(1) },
+  );
+  assert.deepEqual([one.titles, one.errors, one.asked], [['Job 1'], [], 1]);
+});
+
+test('pages: job pages that give no job are one error with their count', async () => {
+  const posting = `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', title: 'Cook' })}</script>`;
+  const source = {
+    type: 'listing-jsonld',
+    url: 'https://x.example/list',
+  };
+  const links = (...n: number[]) =>
+    n.map((i) => `<a href="/job/${i}">x</a>`).join('');
+  const some = await read(source, {
+    '/list': links(1, 2, 3, 4),
+    '/job/1': 500,
+    '/job/2': posting,
+    '/job/3': 'gone',
+  });
+  assert.deepEqual(some.titles, ['Cook']);
+  assert.deepEqual(some.errors, [
+    '3 of 4 job pages gave no job: 2 could not be loaded, 1 had no job posting',
+  ]);
+  const none = await read(source, { '/list': links(1) });
+  assert.equal(none.errors.length, 1);
+  const empty = await read(source, { '/list': '' });
+  assert.match(empty.errors[0] ?? '', /^no jobs found/);
+});
+
+test('pages: one source failing leaves the others', async () => {
+  const rows = await fetchPageSources(
+    ['https://broken.example', 'https://x.example'].map((url, i) => ({
+      name: `S${i}`,
+      type: 'embedded-json',
+      url,
+    })),
+    {
+      fetchImpl: async (u) => ({
+        ok: !u.includes('broken'),
+        status: 503,
+        text: async () => list(1),
+      }),
+      sleep: async () => {},
+      log() {},
+    },
+  );
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows.errors, [{ company: 'S0', error: 'page 1: HTTP 503' }]);
 });
 
 test('fetchPageSources calls onRaw with page body and ignores a throwing onRaw', async () => {

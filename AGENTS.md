@@ -11,6 +11,9 @@ src/config/         load.ts  schema.ts  rules-check.ts  yaml-lines.ts  privacy.t
 src/filter/         judge.ts  places.ts  employment.ts  phrases.ts  (drops jobs; no network)
 src/run/            check-connections.ts  connections/  setup.ts  (what the workflows start)
                     sources-plan.ts  scan.ts  career-ops.ts  (one night's search)
+src/pipeline/       sources/  (one file per source)  html.ts  jd.ts  (a job's text)  keys.ts  place.ts  llm.ts  score.ts  …
+src/net/            safe-fetch.ts  (the way to addresses a stranger wrote)
+src/score/          frame.ts  reply.ts  add-up.ts  plain.ts  version.ts  (what the model is sent, and what its answer counts)
 src/trello/         guard.ts  (the one way to the board)  board-finder.ts  (finds or makes it, for setup only)  client.ts  card-text.ts  markers.ts  hers.ts  …  (what the board says)
 src/record/         record.ts  files.ts  log.ts  redact.ts  (files of a run, kept as artifacts; no keys in them)
 src/drive/          drive.ts  google.ts  docs.ts  names.ts  (a folder per job; never stops a run)
@@ -18,7 +21,8 @@ src/drive/          drive.ts  google.ts  docs.ts  names.ts  (a folder per job; n
 plugins/job-search/ skills for the user's Claude project; no code
 config/defaults/    sources.yml  (copied into the user's repo at setup)
 tools/              check-personal-data.ts  personal-data-allow.txt  connect.ts  connect/
-test/               config/  filter/  record/  run/  tools/  repo.test.ts  workflow-rules.ts
+docs/               connect.md  privacy.md
+test/               a folder for each of src/ and for tools/  fixtures/  support/ (stand-ins for Claude, Drive, Trello)  repo.test.ts  …
 AGENTS.md  CLAUDE.md (@AGENTS.md)  INVARIANTS.md  README.md  LICENSE
 ```
 

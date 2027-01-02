@@ -1,4 +1,4 @@
-// Fetching URLs that come from untrusted text (job pages, user comments) must not reach the service's own network:
+// Fetching addresses that come from untrusted text (feeds, job pages) must not reach the network this runs in:
 // cloud metadata, loopback, private ranges. Every hop and every socket address is checked.
 
 import { promises as dns } from 'node:dns';

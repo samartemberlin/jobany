@@ -30,7 +30,8 @@ const ReplySchema = z.object({
         .string()
         .toLowerCase()
         .pipe(z.enum(['none', 'a2', 'b1', 'b2', 'c1', 'native']))
-        .nullable(),
+        .nullish()
+        .transform((level) => level ?? null),
       quote,
     })
     .nullish()
@@ -41,6 +42,7 @@ const ReplySchema = z.object({
     .transform((list) => list ?? []),
   deadline: z
     .unknown()
+    .optional()
     .transform((d) => z.iso.date().safeParse(d).data ?? null),
 });
 

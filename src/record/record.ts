@@ -2,6 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RESERVED_IDS } from '../config/schema.ts';
+import { type Unreached, whyUnreached } from '../pipeline/sources/types.ts';
 import { countJob, countScore, newCounts, sumOf, tables } from './counts.ts';
 import { Dropped } from './dropped.ts';
 import {
@@ -37,7 +38,8 @@ export type Missed = {
   source: string;
   query: string;
   place: string;
-  why: 'blocked' | 'out of time';
+  remote?: boolean;
+  why: Unreached['why'];
   tries: number;
   /** In how many runs in a row, this one included. */
   times: number;
@@ -117,10 +119,11 @@ function checkOutcomes(
   return result;
 }
 
-function missedText({ query, place, why, tries, times }: Missed): string {
-  const reason = why === 'blocked' ? `blocked after ${tries} tries` : why;
+function missedText(missed: Missed): string {
+  const { query, place, remote, times } = missed;
+  const where = oneLine(place) + (remote ? ', remote' : '');
   const again = times >= 3 ? ` · missed ${times} times in a row` : '';
-  return `"${oneLine(query)}" · ${oneLine(place)} · ${reason}${again}`;
+  return `"${oneLine(query)}" · ${where} · ${whyUnreached(missed)}${again}`;
 }
 
 const pairs = (o: Record<string, string | number>): string =>

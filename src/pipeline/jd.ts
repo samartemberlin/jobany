@@ -1,7 +1,7 @@
 // Job-description fetching.
 //   1. LinkedIn guest endpoint, paced and retried (see linkedin.ts)
-//   2. Known ATS (greenhouse/lever/ashby/workday) → upstream career-ops fetch-jd.mjs
-//   3. Schema.org JobPosting JSON-LD in the page (Bundesagentur, Arbeitnow, many others)
+//   2. An address career-ops' fetch-jd.mjs can read → that script
+//   3. Schema.org JobPosting JSON-LD in the page
 //   4. Visible page text, as a last resort (source: 'html')
 // A miss returns null: never a fabricated JD.
 import { spawn } from 'node:child_process';
@@ -20,7 +20,27 @@ const MAX_FETCH_BYTES = 10_000_000;
 const MAX_TEXT = 20_000;
 const MIN_TEXT = 200;
 
-const ATS_KEY = /^(greenhouse|lever|ashby|workday):/;
+// Host and path of the postings fetch-jd.mjs reads from an API (resolveAtsApi in career-ops' liveness-api.mjs).
+const ATS_ADDRESS = [
+  /^(?:[\w-]+\.)*greenhouse\.io\/[^/]+\/jobs\/\d+\/?$/,
+  /^jobs\.(?:eu\.)?lever\.co\/[^/]+\/[^/]+\/?$/,
+  /^jobs\.ashbyhq\.com\/[^/]+\/[^/]+(?:\/application)?\/?$/,
+  /^[\w-]+\.wd[\w-]*\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?[^/]+\/job\/./,
+  /^jobs\.smartrecruiters\.com\/[^/]+\/[A-Za-z0-9]+(?:-[^/]*)?\/?$/,
+];
+
+/** Whether career-ops' fetch-jd.mjs takes this address. */
+export function isAtsAddress(url: string): boolean {
+  const u = URL.parse(url);
+  if (u?.protocol !== 'https:') return false;
+  // A company's own page that shows a Greenhouse job.
+  const isEmbedded =
+    /^\d+$/.test(u.searchParams.get('gh_jid') ?? '') &&
+    !/(^|\.)greenhouse\.io$/.test(u.hostname);
+  return (
+    isEmbedded || ATS_ADDRESS.some((re) => re.test(u.hostname + u.pathname))
+  );
+}
 
 /** Minimal fetch-compatible interface accepted by fetchJd. */
 export type FetchLike = (
@@ -116,9 +136,6 @@ export type FetchJdOpts = {
   env?: ParentEnv;
   /** Epoch ms: no request runs past it. */
   deadline?: number;
-  /** For links from comments: only `fetchImpl` runs. career-ops' fetch-jd child has no public-address guard, and the
-   *  LinkedIn guest API gives no title. */
-  pageOnly?: boolean;
   onRaw?: (name: string, body: string) => void;
   log?: (msg: string) => void;
 };
@@ -131,7 +148,6 @@ export async function fetchJd(
     careerOpsDir = DEFAULT_CAREER_OPS_DIR,
     env = process.env,
     deadline = Infinity,
-    pageOnly = false,
     onRaw,
     log = console.error,
   } = opts;
@@ -140,20 +156,27 @@ export async function fetchJd(
   const timeout = (ms: number): number =>
     Math.max(1, Math.min(ms, deadline - Date.now()));
 
+  /** `least`: the text was cut before, so its full length isn't known. */
+  const cut = (text: string, least = ''): string => {
+    if (text.length > MAX_TEXT)
+      log(
+        `${job.key}: text cut from ${least}${text.length} to ${MAX_TEXT} characters`,
+      );
+    return text.slice(0, MAX_TEXT);
+  };
+
   // LinkedIn guest endpoint, paced and retried; injectable for tests.
   const linkedinFetch: LinkedinFetch =
     opts.linkedinFetch ??
     ((id, o): Promise<string | null> => fetchLinkedinJd(id, { ...o }));
 
-  if (!pageOnly && job.key.startsWith('linkedin:')) {
+  if (job.key.startsWith('linkedin:')) {
     const id = job.key.slice('linkedin:'.length);
     const text = await linkedinFetch(id, { deadline, onRaw, log });
-    return text
-      ? { jd: text.slice(0, MAX_TEXT), meta: { source: 'linkedin' } }
-      : null;
+    return text ? { jd: cut(text), meta: { source: 'linkedin' } } : null;
   }
 
-  if (!pageOnly && ATS_KEY.test(job.key)) {
+  if (isAtsAddress(job.url)) {
     let rawOut: string | null;
     if (opts.atsFetch) {
       // Injectable for tests: caller handles raw emission if needed.
@@ -177,7 +200,7 @@ export async function fetchJd(
       );
     }
     if (rawOut && rawOut.length >= MIN_TEXT) {
-      return { jd: rawOut.slice(0, MAX_TEXT), meta: { source: 'ats-api' } };
+      return { jd: cut(rawOut, 'at least '), meta: { source: 'ats-api' } };
     }
   }
 
@@ -196,9 +219,14 @@ export async function fetchJd(
   const jp = extractJobPosting(html);
   if (jp) {
     const r = fromJobPosting(jp);
-    if (r.jd && r.jd.length >= MIN_TEXT) return { jd: r.jd, meta: r };
+    if (r.jd && r.jd.length >= MIN_TEXT) {
+      const jd = cut(r.jd);
+      return { jd, meta: { ...r, jd } };
+    }
   }
 
-  const jd = htmlToText(html).slice(0, MAX_TEXT);
-  return jd.length >= MIN_TEXT * 3 ? { jd, meta: { source: 'html' } } : null;
+  const text = htmlToText(html);
+  return text.length >= MIN_TEXT * 3
+    ? { jd: cut(text), meta: { source: 'html' } }
+    : null;
 }

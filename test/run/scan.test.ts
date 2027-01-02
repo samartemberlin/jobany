@@ -5,6 +5,7 @@ import type {
   ScanRow,
   SourceError,
   SourceResult,
+  Unreached,
 } from '../../src/pipeline/sources/types.ts';
 import {
   fetchUntil,
@@ -12,7 +13,7 @@ import {
   scanAll,
   splitDuplicates,
 } from '../../src/run/scan.ts';
-import type { ScanPlan, Search } from '../../src/run/sources-plan.ts';
+import type { ScanPlan } from '../../src/run/sources-plan.ts';
 
 const AGENCY = { place: 'Berlin', radius_km: 5, days: 3, keywords: ['Koch'] };
 const PLAN: ScanPlan = {
@@ -38,8 +39,10 @@ const result = (
   rows: ScanRow[] = [],
   errors: SourceError[] = [],
 ): SourceResult => Object.assign([...rows], { errors });
-const linkedinResult = (rows: ScanRow[] = [], unreached: Search[] = []) =>
+const linkedinResult = (rows: ScanRow[] = [], unreached: Unreached[] = []) =>
   Object.assign(result(rows), { unreached });
+
+const BLOCKED: Unreached = { ...PLAN.linkedin[1]!, why: 'blocked', tries: 9 };
 
 /** Every source returns nothing unless `deps` says otherwise. */
 async function scan(deps: Partial<ScanDeps> = {}, plan = PLAN) {
@@ -52,7 +55,7 @@ async function scan(deps: Partial<ScanDeps> = {}, plan = PLAN) {
     pages: async () => result(),
     arbeitsagentur: async () => result(),
     // Nothing at all would be an error.
-    linkedin: async () => linkedinResult([], [PLAN.linkedin[0]!]),
+    linkedin: async () => linkedinResult([], [BLOCKED]),
     ...deps,
   });
   return { ...out, logs };
@@ -130,7 +133,11 @@ test('one source throwing, hanging or finding nothing leaves the others', async 
     { company: 'LinkedIn', error: late },
   ]);
   assert.ok(out.logs.includes('ERROR career-ops: boom'));
-  assert.deepEqual(out.unreached, PLAN.linkedin);
+  const never = { why: 'no time', tries: 0 };
+  assert.deepEqual(
+    out.unreached,
+    PLAN.linkedin.map((s) => ({ ...s, ...never })),
+  );
 });
 
 test('a source that needs a moment after the deadline to hand over what it has is waited for', async () => {
@@ -146,7 +153,7 @@ test('a source that needs a moment after the deadline to hand over what it has i
 });
 
 test('linkedin gets the searches in order and the time left; what it did not reach is returned and logged', async () => {
-  const missed = [PLAN.linkedin[1]!];
+  const missed = [BLOCKED];
   const out = await scan({
     linkedin: async (cfg) => {
       assert.deepEqual(cfg.searches, [
@@ -158,19 +165,23 @@ test('linkedin gets the searches in order and the time left; what it did not rea
     },
   });
   assert.deepEqual(out.unreached, missed);
-  assert.ok(out.logs.includes('not reached: LinkedIn "b" @ Germany, remote'));
+  assert.ok(
+    out.logs.includes(
+      'not reached: LinkedIn "b" @ Germany, remote: blocked after 9 tries',
+    ),
+  );
 });
 
 test('linkedin finding nothing at all is an error; with a row, an error or a search not reached it is not', async () => {
   const empty = {
     company: 'LinkedIn',
-    error: 'no jobs from any search (sign-in page or changed markup?)',
+    error: 'no jobs from any search',
   };
   const failed = { company: 'LinkedIn', error: 'HTTP 500' };
   const cases: [ReturnType<typeof linkedinResult>, SourceError[]][] = [
     [linkedinResult(), [empty]],
     [linkedinResult([row('https://a.example/1')]), []],
-    [linkedinResult([], [PLAN.linkedin[0]!]), []],
+    [linkedinResult([], [BLOCKED]), []],
     [Object.assign(result([], [failed]), { unreached: [] }), [failed]],
   ];
   for (const [found, errors] of cases) {

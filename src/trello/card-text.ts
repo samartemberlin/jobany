@@ -123,7 +123,7 @@ const HEAD = new RegExp(
   ].join('\\n+'),
 );
 
-/** The job as its card shows it, or null if this is no job card. `source`, `query` and `seniority` aren't on the card. */
+/** The job as its card shows it, or null if this is no job card. `source` and `query` aren't on the card. */
 export function parseCard(text: string): Job | null {
   const key = parseKey(text);
   const head = HEAD.exec(text);

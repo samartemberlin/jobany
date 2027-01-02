@@ -463,6 +463,27 @@ test('jobs: one found near the place gets nothing but the mark from a nationwide
   );
 });
 
+test('rows carry the search word the user wrote, the first that found them', async () => {
+  const rows = await fetchArbeitsagentur(
+    { ...JOBS, keywords: ['Koch', 'Kellner'] },
+    {
+      fetchImpl: async (url) => {
+        const was = new URL(url).searchParams.get('was') ?? '';
+        const found = [posting('A', 'Koch'), posting(was, 'Koch remote')];
+        const text = async () => JSON.stringify({ ergebnisliste: found });
+        return { ok: true, status: 200, text };
+      },
+      sleep: async () => {},
+      log() {},
+    },
+  );
+  const words = rows.map((r) => r.query);
+  assert.deepEqual(words, [
+    ...Array(4).fill('Koch'),
+    ...Array(3).fill('Kellner'),
+  ]);
+});
+
 test('jobs: a failed search is named, the others still run', async () => {
   const { rows, asked, raw } = await fetchJobs(
     { 'Büro Homeoffice': [[posting('1', 'A', 'Bonn')]] },

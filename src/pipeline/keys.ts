@@ -10,53 +10,57 @@ export type Job = {
   posted?: string;
   deadline?: string;
   employment_type?: string;
-  seniority?: string;
   source?: string;
   query?: string;
 };
 
 const sha1 = (s: string): string => createHash('sha1').update(s).digest('hex');
 
-// [regex over the URL, key builder]. First match wins; anything else → url:<hash>.
+// Over the address without "https://", so that only the link's own host counts and not one it names further on.
+// First match wins; anything else → url:<hash>.
 const ID_PATTERNS: [RegExp, (m: RegExpExecArray) => string][] = [
   [
-    /greenhouse\.io\/([^/?#]+)\/jobs\/(\d+)/,
+    /^(?:[\w.-]+\.)?greenhouse\.io\/([^/?#]+)\/jobs\/(\d+)/,
     (m) => `greenhouse:${m[1]}:${m[2]}`,
   ],
   [
-    /jobs\.(?:eu\.)?lever\.co\/([^/?#]+)\/([0-9a-f-]{36})/,
+    /^jobs\.(?:eu\.)?lever\.co\/([^/?#]+)\/([0-9a-f-]{36})/,
     (m) => `lever:${m[1]}:${m[2]}`,
   ],
   [
-    /jobs\.ashbyhq\.com\/([^/?#]+)\/([0-9a-f-]{36})/,
+    /^jobs\.ashbyhq\.com\/([^/?#]+)\/([0-9a-f-]{36})/,
     (m) => `ashby:${m[1]}:${m[2]}`,
   ],
   [
-    /\/\/([^./]+)\.jobs\.personio\.(?:de|com)\/job\/(\d+)/,
+    /^([^./?#]+)\.jobs\.personio\.(?:de|com)\/job\/(\d+)/,
     (m) => `personio:${m[1]}:${m[2]}`,
   ],
-  [/arbeitsagentur\.de\/jobsuche\/jobdetail\/([^/?#]+)/, (m) => `ba:${m[1]}`],
   [
-    /interamt\.de\/koop\/app\/stelle\?(?:[^#]*&)?id=(\d+)/,
-    (m) => `interamt:${m[1]}`,
+    /^(?:[\w.-]+\.)?arbeitsagentur\.de\/jobsuche\/jobdetail\/([^/?#]+)/,
+    (m) => `ba:${m[1]}`,
   ],
   // Greenhouse-hosted careers sites on the company's own domain keep the job id in gh_jid (same job, every language)
   [
-    /\/\/([^/]+)\/.*[?&]gh_jid=(\d+)/,
+    /^([^/?#]+)\/[^?]*\?(?:.*&)?gh_jid=(\d+)/,
     (m) =>
       `gh:${m[1]!.replace(/^www\./, '').replace(/^careers\./, '')}:${m[2]}`,
   ],
   [
-    /linkedin\.com\/jobs\/view\/(?:[\w%-]*-)?(\d{6,})/,
+    /^(?:[\w.-]+\.)?linkedin\.com\/jobs\/view\/(?:[\w%-]*-)?(\d{6,})/,
     (m) => `linkedin:${m[1]}`,
   ],
   [
-    /join\.com\/companies\/([^/?#]+)\/(?:jobs\/)?([^/?#]+)/,
+    /^(?:[\w.-]+\.)?join\.com\/companies\/([^/?#]+)\/(?:jobs\/)?([^/?#]+)/,
     (m) => `join:${m[1]}:${m[2]}`,
   ],
 ];
 
-const TRACKING_PARAMS = /^(utm_|gh_src$|gclid$|fbclid$|ref$|source$)/i;
+/** "https://" and a user name before the host. */
+const BEFORE_HOST = /^(?:[a-z][a-z0-9+.-]*:)?\/\/(?:[^/?#\\]*@)?/i;
+
+const TRACKING_PARAMS = /^(utm_|gh_src$|gclid$|fbclid$)/i;
+/** These say where the visitor comes from, or, with a digit, which job it is. */
+const MAYBE_ID = /^(ref|source)$/i;
 
 export function canonicalUrl(raw: string): string {
   let u: URL;
@@ -65,18 +69,20 @@ export function canonicalUrl(raw: string): string {
   } catch {
     return raw.trim();
   }
-  u.hash = '';
+  if (!/\d/.test(u.hash)) u.hash = '';
   u.hostname = u.hostname.toLowerCase();
-  for (const k of [...u.searchParams.keys()])
-    if (TRACKING_PARAMS.test(k)) u.searchParams.delete(k);
+  for (const [k, v] of [...u.searchParams])
+    if (TRACKING_PARAMS.test(k) || (MAYBE_ID.test(k) && !/\d/.test(v)))
+      u.searchParams.delete(k, v);
   u.searchParams.sort();
   const s = u.toString();
   return s.endsWith('/') && u.pathname !== '/' ? s.slice(0, -1) : s;
 }
 
 export function jobKey(url: string): string {
+  const address = url.trim().replace(BEFORE_HOST, '');
   for (const [re, build] of ID_PATTERNS) {
-    const m = re.exec(url);
+    const m = re.exec(address);
     if (m) return build(m);
   }
   return `url:${sha1(canonicalUrl(url)).slice(0, 12)}`;

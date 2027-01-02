@@ -10,9 +10,9 @@ career-ops/         submodule (pinned), never edited
 src/config/         load.ts  schema.ts  rules-check.ts  yaml-lines.ts  privacy.ts
 src/filter/         judge.ts  places.ts  employment.ts  phrases.ts  (drops jobs; no network)
 src/run/            check-connections.ts  connections/  (what the workflows start)
+src/trello/         guard.ts  (the one way to the board)  client.ts  card-text.ts  markers.ts  hers.ts  …  (what the board says)
 src/record/         record.ts  files.ts  log.ts  redact.ts  (files of a run, kept as artifacts; no keys in them)
 src/drive/          drive.ts  google.ts  docs.ts  names.ts  (a folder per job; never stops a run)
-src/trello/         card-text.ts  columns.ts  labels.ts  markers.ts  score-comment.ts  hers.ts  (what the board says, pure)
 .claude-plugin/     marketplace.json  (lets people add the plugin from this repo)
 plugins/job-search/ skills for the user's Claude project; no code
 config/defaults/    sources.yml  (copied into the user's repo at setup)

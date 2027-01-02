@@ -1,21 +1,7 @@
 // Whose move it was. Nobody is asked who moved a card, as the key may be the user's own: only markers and times count.
+import type { History } from './client.ts';
 import { isRunColumn } from './columns.ts';
 import { nameInMarker, parseMarker } from './markers.ts';
-
-// These three come from client.ts once it is merged. Newest first; `at` is an ISO time, `from` and `to` are list ids.
-export type Comment = { id: string; at: string; by: string; text: string };
-export type Move = {
-  id: string;
-  at: string;
-  by: string;
-  from: string;
-  to: string;
-};
-export type History = {
-  comments: Comment[];
-  moves: Move[];
-  createdIn: string | null;
-};
 
 /**
  * True if the user moved the card last. Jobany moves first and then writes its marker, so a move is Jobany's only if the

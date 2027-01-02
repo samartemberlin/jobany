@@ -1,5 +1,6 @@
+import type { Filters } from '../config/schema.ts';
 import { fold } from '../pipeline/match.ts';
-import { firstHit, type Hit, type Phrase } from './phrases.ts';
+import { firstHit, type Hit, type Phrase, prepare } from './phrases.ts';
 
 /*
  * The rules for places, as in the old code except for 5 and for patterns, which the old code didn't have:
@@ -89,22 +90,30 @@ const wantedTown = (location: string, { keep, drop }: Places) =>
         !firstHit(town, drop),
     );
 
-/** `dropped` is why the job goes; `kept` is the `keep` phrase that was found. */
+/** `dropped` is why the job goes; `kept` is the `keep` phrase that was found, and `place` the listed place that keeps the job. */
 export function checkPlace(
   location: string,
   places: Places,
-): { dropped: Hit | null; kept: Hit | null } {
+): { dropped: Hit | null; kept: Hit | null; place: string | null } {
   // True for an empty one too.
-  if (isPlaceholder(location)) return { dropped: null, kept: null };
+  if (isPlaceholder(location))
+    return { dropped: null, kept: null, place: null };
   const groups = location.split(';').map((group) =>
     group
       .split(PLACE_SEPARATOR)
       .map((part) => part.trim())
       .filter(Boolean),
   );
-  const wanted = wantedPart(groups, places) ?? wantedTown(location, places);
+  const part = wantedPart(groups, places);
+  const town = wantedTown(location, places);
+  const wanted = part ?? town;
   if (wanted !== undefined)
-    return { dropped: null, kept: firstHit(wanted, places.keep) };
+    return {
+      dropped: null,
+      kept: firstHit(wanted, places.keep),
+      // "Hamburg, Berlin" is one part, but only one of its towns is wanted.
+      place: town ?? wanted,
+    };
 
   const find = (phrases: Phrase[]): Hit | null => {
     for (const text of [location, ...groups.flat()]) {
@@ -114,9 +123,24 @@ export function checkPlace(
     return null;
   };
   const dropped = find(places.drop);
-  if (dropped) return { dropped, kept: null };
+  if (dropped) return { dropped, kept: null, place: null };
   const kept = find(places.keep);
   const notKept = places.keep.length > 0 && !kept;
   // No phrase is to blame here, so the whole location is the evidence.
-  return { dropped: notKept ? { phrase: '', matched: location } : null, kept };
+  return {
+    dropped: notKept ? { phrase: '', matched: location } : null,
+    kept,
+    place: null,
+  };
+}
+
+/** Finds the listed place that keeps a job: "Berlin" of "Hamburg; Berlin". Null if no single place does. */
+export function placeFinder(
+  lists: Filters['places'],
+): (location: string) => string | null {
+  const places = {
+    keep: prepare(lists.keep, 'word'),
+    drop: prepare(lists.drop, 'word'),
+  };
+  return (location) => checkPlace(location, places).place;
 }

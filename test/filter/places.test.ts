@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { judge } from '../../src/filter/judge.ts';
+import { placeFinder } from '../../src/filter/places.ts';
 import { filters, job } from './helpers.ts';
 
 type Lists = { keep?: string[]; drop?: string[] };
@@ -213,4 +214,24 @@ describe('several places in one location', () => {
       'United States · Germany · Remote',
     ],
   );
+});
+
+it('names the listed place that keeps the job', () => {
+  const find = placeFinder({
+    keep: ['Berlin', 'Remote', 'Germany'],
+    drop: ['Munich'],
+  });
+  for (const [location, expected] of [
+    ['Hamburg; Berlin', 'Berlin'],
+    ['Hamburg, Berlin', 'Berlin'],
+    ['London, Munich or Berlin', 'Berlin'],
+    ['Hamburg | Berlin Mitte', 'Berlin Mitte'],
+    ['Berlin (Remote)', 'Berlin (Remote)'],
+    ['France; Germany', 'Germany'],
+    ['', null],
+    ['Munich', null],
+  ] as const)
+    assert.equal(find(location), expected, location);
+  const anywhere = placeFinder({ keep: [], drop: ['Munich'] });
+  assert.equal(anywhere('Munich; Hamburg'), 'Hamburg');
 });

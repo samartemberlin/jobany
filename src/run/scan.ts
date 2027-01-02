@@ -55,7 +55,10 @@ export function fetchUntil(deadline: number, fetchImpl: FetchLike): FetchLike {
 }
 
 /** Waits for a source, but not past `at`. */
-async function giveUpAt<T>(at: number, run: () => Promise<T>): Promise<T> {
+export async function giveUpAt<T>(
+  at: number,
+  run: () => Promise<T>,
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -250,8 +253,11 @@ const titleKey = (title: string): string =>
 export function splitDuplicates(jobs: Job[]): {
   unique: Job[];
   duplicates: Job[];
+  /** Key of a duplicate → key of the same job in `unique`. */
+  sameAs: Map<string, string>;
 } {
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
+  const sameAs = new Map<string, string>();
   const unique: Job[] = [];
   const duplicates: Job[] = [];
   for (const job of jobs) {
@@ -261,9 +267,14 @@ export function splitDuplicates(jobs: Job[]): {
       placeKey(job.location),
     ];
     const print = facts.join('\n');
-    if (facts.every(Boolean) && seen.has(print)) duplicates.push(job);
-    else unique.push(job);
-    seen.add(print);
+    const first = facts.every(Boolean) ? seen.get(print) : undefined;
+    if (first !== undefined) {
+      duplicates.push(job);
+      sameAs.set(job.key, first);
+      continue;
+    }
+    unique.push(job);
+    seen.set(print, job.key);
   }
-  return { unique, duplicates };
+  return { unique, duplicates, sameAs };
 }

@@ -5,13 +5,14 @@ Jobany is a TypeScript tool that finds jobs from career-ops and LinkedIn, filter
 ## Repo map
 
 ```
-.github/workflows/  ci.yml  (reusable workflows — coming)
+.github/workflows/  ci.yml  check-connections.yml (reusable: called by a person's private repo)
 career-ops/         submodule (pinned), never edited
 src/config/         load.ts  schema.ts  rules-check.ts  yaml-lines.ts  privacy.ts
 src/filter/         judge.ts  places.ts  employment.ts  phrases.ts  (drops jobs; no network)
+src/run/            check-connections.ts  connections/  (what the workflows start)
 config/defaults/    sources.yml  (copied into the user's repo at setup)
 tools/              check-personal-data.ts  personal-data-allow.txt
-test/               config/  filter/  tools/  repo.test.ts
+test/               config/  filter/  run/  tools/  repo.test.ts  workflow-rules.ts
 AGENTS.md  CLAUDE.md (@AGENTS.md)  INVARIANTS.md  README.md  LICENSE
 ```
 
@@ -35,6 +36,7 @@ npm run check:personal-data  node tools/check-personal-data.ts
 - Tests never use the network.
 - career-ops is a pinned submodule (`26384e5348288189358c64bb859543671e19a916`) and is never edited.
 - Actions pinned by full commit SHA with a version comment. Every workflow has top-level `permissions: contents: read`. No `pull_request_target`, no `secrets: inherit`, no secrets in this repo's own checks.
+- Reusable workflows copy the checkout of `check-connections.yml`: the caller's repo in `private/`, this repo at the workflow's own commit in `jobany/`. Only `workflow_call`, a time limit, no `concurrency`. Keys only on the step that needs them. `test/workflow-rules.ts` checks this.
 - Config errors and unknown keys stop a run before searching and name file and line.
 - Filters are plain code: same job and config, same answer. Unknown (place, employment type, text) never drops.
 - No caps on the number of jobs or texts.

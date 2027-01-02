@@ -1,0 +1,7 @@
+{
+  "name": "job-search",
+  "version": "0.0.1",
+  "description": "Set up, steer and understand your job search by talking to Claude.",
+  "repository": "https://github.com/samartemberlin/jobany",
+  "license": "MIT"
+}

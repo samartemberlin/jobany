@@ -8,9 +8,10 @@ Jobany is a TypeScript tool that finds jobs from career-ops and LinkedIn, filter
 .github/workflows/  ci.yml  (reusable workflows — coming)
 career-ops/         submodule (pinned), never edited
 src/config/         load.ts  schema.ts  rules-check.ts  yaml-lines.ts  privacy.ts
+src/filter/         judge.ts  places.ts  employment.ts  phrases.ts  (drops jobs; no network)
 config/defaults/    sources.yml  (copied into the user's repo at setup)
 tools/              check-personal-data.ts  personal-data-allow.txt
-test/               config/  tools/  repo.test.ts
+test/               config/  filter/  tools/  repo.test.ts
 AGENTS.md  CLAUDE.md (@AGENTS.md)  INVARIANTS.md  README.md  LICENSE
 ```
 

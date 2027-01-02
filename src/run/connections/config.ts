@@ -6,7 +6,7 @@ import { ConfigError, loadConfig, loadSettings } from '../../config/load.ts';
 export type ConfigState = { boardId: string; ok: boolean; lines: string[] };
 
 /** The prompts are about a person, and their errors can quote them. */
-function describe(e: ConfigError): string[] {
+export function describe(e: ConfigError): string[] {
   if (!e.file.startsWith('prompts/'))
     return e.message.split('\n').map((line) => `config/${line}`);
   const place = e.line === null ? e.file : `${e.file}:${e.line}`;

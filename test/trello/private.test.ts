@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { createTrelloClient, TrelloError } from '../../src/trello/client.ts';
 import { guardBoard } from '../../src/trello/guard.ts';
 import { checkBoard } from '../../src/trello/private.ts';
-import { FakeTrello, KEY, TOKEN } from '../support/fake-trello.ts';
+import { FakeTrello, KEY, shortId, TOKEN } from '../support/fake-trello.ts';
 import { setup } from './helpers.ts';
 
 describe('checkBoard', () => {
@@ -36,11 +36,10 @@ describe('checkBoard', () => {
   });
 
   it('asks for the full id if the config has the short one', async () => {
-    const { fake, api, boardId } = setup();
-    fake.boards.set('AbCd1234', fake.boards.get(boardId)!);
-    assert.match(
-      (await checkBoard(guardBoard(api, 'AbCd1234'))) ?? '',
-      /not the full id/,
+    const { api, boardId } = setup();
+    assert.equal(
+      await checkBoard(guardBoard(api, shortId(boardId))),
+      `board_id in config/settings.yml is not the full id of the board. Put this there: board_id: "${boardId}"`,
     );
   });
 

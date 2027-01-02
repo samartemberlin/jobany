@@ -17,7 +17,13 @@ type Action = {
   idMemberCreator: string;
   data: Json;
 };
-type FakeBoard = { id: string; closed: boolean; permissionLevel: string };
+type FakeBoard = {
+  id: string;
+  name?: string;
+  idOrganization?: string;
+  closed: boolean;
+  permissionLevel: string;
+};
 type File = Attachment & { text: string };
 export type Sent = {
   method: string;
@@ -38,9 +44,14 @@ type Failure = {
   text: string;
 };
 
+/** The one in a board's web address. */
+export const shortId = (boardId: string): string => boardId.slice(-8);
+
 export class FakeTrello {
   /** Time of the next action. Ids hold it, as Trello's do. */
   now = Date.parse('2026-01-05T03:10:00.000Z');
+  /** Ids and names of the account's workspaces. */
+  workspaces = new Map<string, string>();
   boards = new Map<string, FakeBoard>();
   lists = new Map<string, List>();
   cards = new Map<string, Card>();
@@ -59,9 +70,16 @@ export class FakeTrello {
     return seconds + (++this.count).toString(16).padStart(16, '0');
   }
 
-  addBoard(permissionLevel = 'private'): string {
+  addBoard(permissionLevel = 'private', more: Partial<FakeBoard> = {}): string {
     const id = this.id();
-    this.boards.set(id, { id, closed: false, permissionLevel });
+    this.boards.set(id, {
+      id,
+      name: 'Board',
+      idOrganization: '',
+      closed: false,
+      permissionLevel,
+      ...more,
+    });
     return id;
   }
 
@@ -196,11 +214,36 @@ export class FakeTrello {
       const file = files.find((f) => f.url === path);
       return file ? new Response(file.text) : missing;
     }
+    if (route === 'GET members' && id === 'me') return json({ id: JOBANY });
+    if (route === 'GET members/organizations' && id === 'me')
+      return json(
+        [...this.workspaces].map(([id, displayName]) => ({ id, displayName })),
+      );
+    if (route === 'GET organizations/boards') {
+      if (!this.workspaces.has(id)) return missing;
+      return json(
+        [...this.boards.values()].filter((b) => b.idOrganization === id),
+      );
+    }
+    if (route === 'POST boards') {
+      // As in the address, where everything is a text. What Jobany must say itself is the other way round here.
+      const { defaultLists, defaultLabels, prefs_permissionLevel } = query;
+      const board = this.addBoard(String(prefs_permissionLevel ?? 'org'), {
+        name: String(query.name),
+        idOrganization: String(query.idOrganization),
+      });
+      if (defaultLists !== 'false') this.addList(board, 'To Do');
+      if (defaultLabels !== 'false') this.addLabel(board, '', 'green');
+      return json({ id: board });
+    }
     if (kind === 'boards') {
-      const board = this.boards.get(id);
+      // Trello also takes the short id.
+      const board = [...this.boards.values()].find(
+        (b) => b.id === id || shortId(b.id) === id,
+      );
       if (!board) return missing;
       const here = <T extends { idBoard: string }>(all: Map<string, T>) =>
-        [...all.values()].filter((x) => x.idBoard === id);
+        [...all.values()].filter((x) => x.idBoard === board.id);
       if (route === 'GET boards') {
         const { id, closed, permissionLevel } = board;
         return json({ id, closed, prefs: { permissionLevel } });

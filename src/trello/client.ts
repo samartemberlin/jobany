@@ -41,7 +41,7 @@ export class TrelloError extends Error {
 }
 
 /** An id becomes part of an address, so it may not lead anywhere else. */
-function id(value: string): string {
+export function id(value: string): string {
   if (!/^[\w-]+$/.test(value))
     throw new TrelloError(400, 'call', 'not an id of Trello');
   return value;
@@ -72,12 +72,15 @@ async function readFile(res: Response): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-export function createTrelloClient(o: {
+export type TrelloOptions = {
   key: string;
   token: string;
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
-}): TrelloApi {
+};
+
+/** Keys, pace and errors. Only for the client below and for board-finder.ts. */
+export function trelloRequests(o: TrelloOptions) {
   const {
     fetch: fetchImpl = fetch,
     sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
@@ -175,6 +178,12 @@ export function createTrelloClient(o: {
       `unexpected answer at "${where}"`,
     );
   }
+
+  return { sleep, auth, send, ask, askJson };
+}
+
+export function createTrelloClient(o: TrelloOptions): TrelloApi {
+  const { sleep, auth, send, ask, askJson } = trelloRequests(o);
 
   /** From the newest to the oldest. */
   async function* pages<T extends { id: string }>(

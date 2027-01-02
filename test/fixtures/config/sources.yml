@@ -1,0 +1,31 @@
+linkedin:
+  - location: "Berlin, Germany"
+    queries:
+      - Event Coordinator
+      - Projektassistenz
+  - location: Germany
+    remote: true
+    queries:
+      - Community Manager
+arbeitsagentur:
+  place: Berlin
+  radius_km: 25
+  days: 14
+  keywords:
+    - Eventmanagement
+  ausbildung:
+    - Buchhändler
+boards:
+  arbeitnow: true
+  weworkremotely: true
+  remotive: true
+  himalayas: true
+companies:
+  - name: Greenleaf Events
+    url: https://greenleaf-events.jobs.personio.de
+    why: local events company with good benefits
+rss: []
+pages: []
+off:
+  - name: Example Org
+    why: feed returns 404 since October

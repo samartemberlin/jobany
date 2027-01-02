@@ -1,0 +1,167 @@
+# Default sources for Jobany. Probed live on 2026-10-10 unless noted.
+# Copied into a user's sources.yml at setup; edit it there.
+# No title_filter, location_filter, Interamt or LinkedIn pace — those were
+# hidden filters in the old code; filters.yml is the only place jobs are dropped.
+
+# LinkedIn searches: added per user (location, queries).
+linkedin: []
+
+# Bundesagentur für Arbeit: add your keywords and ausbildung search terms.
+arbeitsagentur:
+  place: Berlin
+  radius_km: 25
+  days: 14
+  keywords: []
+  ausbildung: []
+
+# Job boards (career-ops provider names as keys).
+# arbeitnow and wttj carry extra career-ops fields; the rest need only true/false.
+boards:
+  arbeitnow:
+    max_pages: 3
+  wttj:
+    wttj:
+      filters: "offices.city:Berlin"
+      max_hits: 1000
+  weworkremotely: true
+  remotive: true
+  workingnomads: true
+  himalayas: true
+  jobspresso: true
+
+# Employer career pages: 44 verified sources (2026-10-10).
+# "companies" entries may carry any extra career-ops field (api, provider, max_pages…).
+companies:
+  # NGO / climate / civil society
+  - name: atmosfair
+    url: https://atmosfair.jobs.personio.de
+  - name: BUND
+    url: https://bund.jobs.personio.de
+  - name: CORRECTIV
+    url: https://correctiv.jobs.personio.de
+  - name: Democracy Reporting International
+    url: https://democracy-reporting.jobs.personio.de
+  - name: ECFR
+    url: https://ecfr.jobs.personio.de
+  - name: Reporter ohne Grenzen
+    url: https://reporter-ohne-grenzen.jobs.personio.de
+  - name: Falling Walls
+    url: https://falling-walls.jobs.personio.de # real board, often empty
+  - name: LiveEO
+    url: https://liveeo-gmbh.jobs.personio.de
+  - name: share
+    url: https://share.recruitee.com
+  - name: Formo
+    url: https://formofoodsgmbh.recruitee.com
+  - name: Too Good To Go
+    url: https://jobs.ashbyhq.com/toogoodtogo
+  - name: Watershed
+    url: https://jobs.ashbyhq.com/watershed
+  - name: Ecosia
+    url: https://jobs.ashbyhq.com/ecosia.org # real board, empty since Aug
+
+  # Academia / research
+  - name: ResearchGate
+    url: https://jobs.lever.co/researchgate
+
+  # Tech
+  - name: juna.ai
+    url: https://juna-ai.jobs.personio.de
+  - name: telli
+    url: https://jobs.ashbyhq.com/telli
+  - name: Babbel
+    url: https://jobs.ashbyhq.com/babbel
+  - name: DeepL
+    url: https://jobs.ashbyhq.com/DeepL
+  - name: Aleph Alpha
+    url: https://jobs.ashbyhq.com/AlephAlpha
+  - name: New York Times
+    url: https://job-boards.greenhouse.io/thenewyorktimes
+  - name: N26
+    url: https://job-boards.greenhouse.io/n26
+  - name: Trade Republic
+    url: https://job-boards.greenhouse.io/traderepublicbank
+  - name: GetYourGuide
+    url: https://job-boards.greenhouse.io/getyourguide
+  - name: AUTO1
+    url: https://jobs.smartrecruiters.com/auto1
+  - name: Solaris
+    url: https://job-boards.greenhouse.io/solarisbank
+  - name: Forto
+    url: https://jobs.ashbyhq.com/forto
+  - name: Sastrify
+    url: https://sastrify.jobs.personio.de # real board, often empty
+  - name: Personio
+    url: https://personio.jobs.personio.de # 1 posting; main board may sit elsewhere
+  - name: Pitch
+    url: https://apply.workable.com/pitch-software
+  - name: Parloa
+    url: https://jobs.ashbyhq.com/parloa
+  - name: Enpal
+    url: https://jobs.ashbyhq.com/enpal
+  - name: Choco
+    url: https://jobs.ashbyhq.com/choco
+  - name: Omio
+    url: https://jobs.smartrecruiters.com/omio
+  - name: Contentful
+    url: https://job-boards.greenhouse.io/contentful
+  - name: SumUp
+    url: https://job-boards.greenhouse.io/sumup
+  - name: Dataiku
+    url: https://job-boards.greenhouse.io/dataiku
+  - name: Spotify
+    url: https://jobs.lever.co/spotify
+  - name: FGS Global
+    url: https://job-boards.greenhouse.io/fgsglobal
+  - name: BookBeat
+    url: https://bookbeat.teamtailor.com
+  - name: Iberdrola
+    url: https://iberdrola.wd3.myworkdayjobs.com/en-US/Iberdrola
+  - name: Edelman
+    url: https://djeholdings.wd5.myworkdayjobs.com/edelman-careers-E200
+  - name: RTL
+    url: https://jobsearch.createyourowncareer.com/RTL
+    provider: successfactors
+  - name: SoundCloud
+    url: https://job-boards.greenhouse.io/soundcloud71 # slug from careers page JS (ghSlug)
+  - name: Netflix
+    url: https://netflix.eightfold.ai/careers?domain=netflix.com # branded explore.jobs.netflix.net rejected; same data
+    max_pages: 50
+
+# RSS feeds with location context (kept from extra-sources.yml).
+rss:
+  - name: Euro Remote Jobs
+    url: https://euroremotejobs.com/?feed=job_feed
+    location: "Europe (Remote)"
+
+# Pages without a career-ops provider (kept from extra-sources.yml).
+pages:
+  - name: Vinted
+    type: embedded-json
+    url: "https://careers.vinted.com/de/jobs?city%5B0%5D=Berlin&page={page}"
+    max_pages: 5
+    keep_location: "berlin|germany|deutschland|remote|europe|emea"
+  - name: WWF Deutschland
+    type: listing-jsonld
+    url: "https://wwf.onlyfy.jobs/"
+    link: "/job/"
+
+# Disabled sources. Move entries here (with why) instead of deleting them.
+off:
+  - name: Wikimedia Foundation
+    why: "location is a bare Remote (mostly US); returns ~12 unrelated jobs per night. Was https://job-boards.greenhouse.io/wikimedia, api https://boards-api.greenhouse.io/v1/boards/wikimedia/jobs"
+  - name: ProVeg
+    why: "https://proveg.jobs.personio.de/xml returns 404 since 2026-10-10; find the current board"
+  - name: adelphi
+    why: "https://careers.adelphi.de is Personio on a custom domain; /xml returns 404, needs personio: <slug>"
+  - name: Berlin Startup Jobs
+    why: "has an RSS feed; its address still has to be found and tested"
+
+# Wrong slugs (squatted / unconfigured accounts, or another company):
+#   personio: wwf-deutschland, adelphi, ecosia, germanwatch, dgap
+#   ashby: share (telecoms, Nairobi)   greenhouse: tomorrow (Tomorrow.io)
+#   lever: ashoka (global board)       smartrecruiters: springernature (Pune only)
+#
+# No machine-readable feed (need a page-diff provider):
+#   Hertie School, GPPi, Hot or Cool Institute, PIK Potsdam,
+#   tbd.community, Blinkist, Nitrokey, Cogram

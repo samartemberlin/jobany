@@ -1,0 +1,23 @@
+- id: german_fluent
+  label: fluent German needed
+  group: german
+  points: -4
+  max_total: 4
+  when: "C1/C2, fluent or native German required"
+- id: german_good
+  label: good German needed
+  group: german
+  points: -2
+  when: "B2 or good German required, or mostly calls and meetings in German"
+- id: years_3
+  label: 3+ years asked
+  points: -1
+  when: "3 or more years of experience asked"
+- id: driving
+  label: driving licence needed
+  points: -1
+  when: "driving licence required"
+- id: us_company
+  label: US company hiring in the EU
+  points: 1
+  when: "US company hiring people based in the EU"

@@ -1,0 +1,10 @@
+workspace_id: ""
+board_id: ""
+drive_root_id: ""
+timezone: Europe/Berlin
+min_score: 3
+scorer:
+  provider: claude
+  model: haiku
+run_minutes: 240
+archive_after_days: 30

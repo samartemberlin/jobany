@@ -29,7 +29,7 @@ if (import.meta.main) {
     encoding: 'utf8',
   }).trim();
 
-  const allowFile = join(repoRoot, 'tools', 'personal-data-allow.txt');
+  const allowFile = join(import.meta.dirname, 'personal-data-allow.txt');
   const allow = loadAllow(allowFile);
 
   // Get tracked files via null-delimited output to handle UTF-8 filenames.

@@ -8,14 +8,14 @@ export const isRefusal = ({ status, body }: Answer): boolean =>
 export type Ask = (url: string, init?: RequestInit) => Promise<Answer>;
 
 /** Never throws: an error of fetch can quote a header, and so a key. */
-export function askWith(fetchImpl: typeof fetch): Ask {
+export function askWith(fetchImpl: typeof fetch, timeoutMs = 20_000): Ask {
   return async (url, init) => {
     let status: number | null = null;
     try {
       const res = await fetchImpl(url, {
         ...init,
         redirect: 'error',
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       status = res.status;
       return { status, body: await res.json() };

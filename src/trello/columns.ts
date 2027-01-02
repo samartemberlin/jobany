@@ -11,7 +11,9 @@ export const COLUMNS = [
 ] as const;
 
 // Fixed, because Intl's short months change between versions ("Sept").
-const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+export const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(
+  ' ',
+);
 
 /** What a run column's name looks like, for use inside a larger pattern. */
 export const RUN_COLUMN = `(?:${MONTHS.join('|')}) \\d{2} · \\d{2}:\\d{2}(?: · (?:refilter|undo))?`;

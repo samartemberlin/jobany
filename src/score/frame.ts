@@ -41,7 +41,7 @@ export const fewMarks = (s: string): string =>
 
 /** Takes out what could close the delimiter, hide text from a reader or name a file: the claude CLI reads
  * the file behind an @path in its input, also without tools. */
-function clean(s: string): string {
+export function clean(s: string): string {
   return fewMarks(s.replace(/\p{Cf}/gu, '')) // invisible: zero-width, text direction, soft hyphens
     .normalize('NFC')
     .replace(/[^\P{Cc}\n\t]/gu, ' ')

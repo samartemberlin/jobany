@@ -134,7 +134,8 @@ describe('the hidden prompt on a pseudo-terminal', onPty, () => {
     services: string[],
     timeoutMs = 10_000,
     o: ProgramOptions = {},
-    andThen = 'exit $code',
+    // What a terminal shows last can get lost if it closes at once.
+    andThen = 'sleep 0.5; exit $code',
   ) => {
     const { programs, deps } = await setup(
       t,
@@ -152,7 +153,11 @@ describe('the hidden prompt on a pseudo-terminal', onPty, () => {
     );
     const [shown = '', after = ''] = output.split('== after');
     for (const on of ['echo', 'icanon', 'isig'])
-      assert.ok(after.split(/[\s;]+/).includes(on), `${on} is off: ${after}`);
+      assert.match(
+        after,
+        new RegExp(`(^|[\\s;])${on}($|[\\s;])`),
+        `${on} is off, or the output is cut`,
+      );
     assertHidden(output);
     return { programs, code, shown, after };
   };

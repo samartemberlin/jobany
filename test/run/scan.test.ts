@@ -378,6 +378,8 @@ const job = (key: string, o: Partial<Job> = {}): Job => ({
 const duplicates = (...jobs: Job[]) => {
   const split = splitDuplicates(jobs);
   assert.equal(split.unique.length + split.duplicates.length, jobs.length);
+  for (const { key } of split.duplicates)
+    assert.ok(split.unique.some((j) => j.key === split.sameAs.get(key)));
   return split.duplicates.map((j) => j.key);
 };
 

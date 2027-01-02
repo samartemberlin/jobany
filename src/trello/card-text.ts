@@ -8,7 +8,7 @@ const COMPANY_MAX = 28;
 /** Trello's limit for a card's text. */
 export const TEXT_MAX = 16_384;
 /** Far more than a real field needs; it only keeps room for the posting. */
-const FIELD_MAX = 1000;
+export const FIELD_MAX = 1000;
 
 const NONE = '—';
 const NO_TEXT = '*(The text of this posting could not be loaded.)*';
@@ -27,9 +27,41 @@ const clip = (s: string, max: number): string =>
 const field = (s: string | null | undefined): string =>
   clip(oneLine(s ?? ''), FIELD_MAX) || NONE;
 /** For a line that holds several fields: no value can look like the next field. `oneLine` first: it can bring stars together. */
-const shared = (s: string | null | undefined): string =>
-  field(oneLine(s ?? '').replace(/\*{2,}/g, '*'));
+const shared = (s: string | null | undefined): string => field(singleStars(s));
+const singleStars = (s: string | null | undefined): string =>
+  oneLine(s ?? '').replace(/\*{2,}/g, '*');
+const companyField = (s: string): string => field(s.replaceAll('—', '–'));
+const urlField = (s: string): string => oneLine(s).replaceAll(' ', '%20');
 const read = (s: string): string => (s === NONE ? '' : s);
+
+/** Umlauts as one character; the zero-width space stands between words. `oneLine` does the rest. */
+const clean = (s = ''): string => s.normalize('NFC').replaceAll('\u200b', ' ');
+
+/**
+ * The job as `parseCard` will read it from its card, so that the filters, the record and every later step see the same.
+ * Only a place or posting too long for the card stays whole.
+ */
+export function asOnCard(job: Job): Job {
+  const optional = {
+    location: read(singleStars(clean(job.location))),
+    employment_type: read(shared(clean(job.employment_type))),
+    posted: read(shared(clean(job.posted))),
+    deadline: read(shared(clean(job.deadline))),
+    source: job.source,
+    query: job.query,
+    // The posting keeps its lines. A hyphen nobody sees would hide a word from the filters.
+    jd: clean(job.jd)
+      .replace(/\p{Cf}/gu, '')
+      .trim(),
+  };
+  return {
+    key: job.key,
+    url: urlField(job.url),
+    company: read(companyField(clean(job.company))),
+    title: read(field(clean(job.title))),
+    ...Object.fromEntries(Object.entries(optional).filter(([, v]) => v)),
+  };
+}
 
 /** The translated title, or '' if there is none or it says the same. */
 function translation(title: string, titleEn?: string | null): string {
@@ -71,11 +103,11 @@ export function cardText(
     throw new Error('a job key must be one word, or it is not found again');
   const en = translation(job.title, o.titleEn);
   // The first " — " ends the company.
-  const company = field(job.company.replaceAll('—', '–'));
+  const company = companyField(job.company);
   const head = [
     `**${company} — ${field(en || job.title)}**`,
     ...(en ? [`*Original: ${field(job.title)}*`] : []),
-    `**Link:** ${oneLine(job.url).replaceAll(' ', '%20') || NONE}`,
+    `**Link:** ${urlField(job.url) || NONE}`,
     `**Drive:** ${oneLine(o.driveUrl) || NONE}`,
     [
       `**Location:** ${shared(job.location)}`,

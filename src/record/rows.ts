@@ -1,5 +1,6 @@
 // The rows of a record, and the log line each of them makes.
 import type { Verdict } from '../filter/judge.ts';
+import type { Job } from '../pipeline/keys.ts';
 import { oneLine, type RunLog } from './log.ts';
 
 export const STAGES = [
@@ -34,6 +35,33 @@ export type JobRow = {
   drive_url: string | null;
   error: string | null;
 };
+
+/** The row of a job; what is left out of `more` is null. */
+export const rowOf = (
+  job: Job,
+  stage: Stage,
+  more: Partial<JobRow> = {},
+): JobRow => ({
+  key: job.key,
+  url: job.url,
+  title: job.title,
+  company: job.company,
+  location: job.location ?? null,
+  posted: job.posted ?? null,
+  deadline: job.deadline ?? null,
+  source: job.source ?? null,
+  query: job.query ?? null,
+  text: job.jd ?? null,
+  employment_type: job.employment_type ?? null,
+  stage,
+  rule: null,
+  evidence: null,
+  profile: null,
+  card_url: null,
+  drive_url: null,
+  error: null,
+  ...more,
+});
 
 /** A line of scores.jsonl: one card. */
 export type ScoreRow = {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Job } from '../../src/pipeline/keys.ts';
 import {
+  asOnCard,
   cardText,
   cardTitle,
   isRunCard,
@@ -317,4 +318,32 @@ test('parseCard: null for a run card, a card of the user and a broken head', () 
 test('parseCard: a card copied from an old board keeps its old key', () => {
   const copied = textOf().replace('jobany-key', 'samjobs-key');
   assert.deepEqual(parseCard(copied), job());
+});
+
+test('asOnCard: the job as its card gives it back', () => {
+  const odd = job({
+    url: 'https://a.example/a b\u200b',
+    company: ' Acme\u00ad — Events ',
+    title: 'Event\u200bManager\n**(m/w/d)**  \u202e',
+    location: 'Ham\u00adburg;\u00a0 Berlin **x',
+    employment_type: 'FULL_TIME\u2028',
+    posted: '—',
+    deadline: 'd'.repeat(2000),
+    jd: '\n Ent\u00adwickler\n\nLine\u200btwo \n',
+  });
+  const clean = asOnCard(odd);
+  assert.equal(clean.title, 'Event Manager **(m/w/d)**');
+  assert.equal(clean.location, 'Hamburg; Berlin *x');
+  assert.equal(clean.jd, 'Entwickler\n\nLine two');
+  assert.ok(!('posted' in clean));
+  assert.deepEqual(parseCard(cardText(clean, more).text), clean);
+  assert.deepEqual(asOnCard(clean), clean);
+});
+
+test('asOnCard: source, search word and a long place stay, empty fields go', () => {
+  const location = 'Hamburg; '.repeat(300).trim();
+  const kept = { source: 'x', query: 'event' };
+  const given = job({ ...kept, location, jd: ' ', employment_type: '' });
+  const { jd: _, employment_type: __, ...rest } = given;
+  assert.deepEqual(asOnCard(given), rest);
 });

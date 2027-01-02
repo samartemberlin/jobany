@@ -1,0 +1,65 @@
+name: Check connections (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: Label of the machine to run on
+        type: string
+        default: ubuntu-latest
+    # Not required, so that a missing one leads to a clear message.
+    secrets:
+      TRELLO_KEY:
+        required: false
+      TRELLO_TOKEN:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      GOOGLE_CLIENT_ID:
+        required: false
+      GOOGLE_CLIENT_SECRET:
+        required: false
+      GOOGLE_REFRESH_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # A caller that passes an unset variable sends an empty text, which skips the default.
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Get the config (the caller's repo)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: private
+          persist-credentials: false
+
+      - name: Get the code (this workflow's own commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: jobany
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        working-directory: jobany
+        run: npm ci --omit=dev --ignore-scripts
+
+      - name: Check connections
+        working-directory: jobany
+        env:
+          TRELLO_KEY: ${{ secrets.TRELLO_KEY }}
+          TRELLO_TOKEN: ${{ secrets.TRELLO_TOKEN }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+        run: node src/run/check-connections.ts ../private/config

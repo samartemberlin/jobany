@@ -32,7 +32,10 @@ export class ConfigError extends Error {
 }
 
 function fail(file: string, problems: { line: number; text: string }[]): never {
-  const [first, ...rest] = problems.toSorted((a, b) => a.line - b.line);
+  // Texts quote the config. A line break in them could start a line of its own in the log.
+  const [first, ...rest] = problems
+    .map((p) => ({ ...p, text: p.text.replace(/\p{Cc}/gu, ' ') }))
+    .toSorted((a, b) => a.line - b.line);
   const more = rest.map((p) => `\n${file}:${p.line}: ${p.text}`).join('');
   throw new ConfigError(file, first.line, first.text + more);
 }
@@ -53,7 +56,7 @@ function explain(issue: z.core.$ZodIssue, data: unknown): Problem[] {
   if (issue.code === 'unrecognized_keys')
     return issue.keys.map((key) => ({
       path: [...path, key],
-      text: `unknown key "${key}"${path.length ? ` in ${name}` : ''}.`,
+      text: `unknown key ${JSON.stringify(key)}${path.length ? ` in ${name}` : ''}.`,
     }));
 
   const value = valueAt(data, path);
@@ -165,6 +168,11 @@ function loadPrompts(dir: string): Config['prompts'] {
   };
 }
 
+export function loadSettings(dir: string): Config['settings'] {
+  const file = 'settings.yml';
+  return check(file, read(dir, file), SettingsSchema);
+}
+
 export function loadConfig(dir: string): Config {
   const load = <T>(
     file: string,
@@ -172,7 +180,7 @@ export function loadConfig(dir: string): Config {
     moreChecks?: (data: unknown) => Problem[],
   ): T => check(file, read(dir, file), schema, moreChecks);
   return {
-    settings: load('settings.yml', SettingsSchema),
+    settings: loadSettings(dir),
     sources: load('sources.yml', SourcesSchema),
     filters: load('filters.yml', FiltersSchema, checkFilters),
     points: load('points.yml', PointsSchema, checkPoints),

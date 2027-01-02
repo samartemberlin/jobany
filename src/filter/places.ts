@@ -46,7 +46,7 @@ const isPlaceholder = (location: string) =>
       .trim(),
   );
 // Also "Germany (Hybrid)".
-const isCountry = (part: string) =>
+export const isCountry = (part: string) =>
   COUNTRIES.has(fold(part).replace(/ ?\((hybrid|remote|on-?site)\)$/, ''));
 const isWorkModeOnly = (part: string) =>
   fold(part)

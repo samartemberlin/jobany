@@ -27,7 +27,8 @@ function typesIn(raw: string): Set<Employment> {
 }
 
 // "FULL_TIME, INTERN", "Festanstellung oder Praktikum"
-const TYPE_SEPARATOR = /[,;/|&]|(?<!\p{L})(?:or|oder|and|und)(?!\p{L})/iu;
+const TYPE_SEPARATOR =
+  /[,;/|&+·•]|(?<!\p{L})(?:or|oder|and|und|bzw\.?)(?!\p{L})/iu;
 
 /** The employment type a source's wording names. Null unless every type listed in it is known and the same. */
 export function normEmployment(raw: string | undefined): Employment | null {

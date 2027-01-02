@@ -131,6 +131,16 @@ describe('several places in one location', () => {
       'London / Berlin',
       'London | Berlin',
       'UK • Berlin',
+      'Munich, Berlin',
+      'London, Munich, Berlin',
+      'Munich or Berlin',
+      'München und Berlin',
+      'Munich & Berlin',
+      'Munich - Berlin',
+      'London, Munich or Berlin',
+      'Remote - Germany, Austria, UK or Turkey',
+      'Berlin, Munich, Germany',
+      'US · London, Berlin',
     ],
   );
   dropped(
@@ -143,7 +153,8 @@ describe('several places in one location', () => {
       ['London, UK', 'London', 'London'],
       ['Remote - US', 'US', 'US'],
       ['London · Lisbon', 'London', 'London'],
-      ['Munich, Berlin', 'Munich', 'Munich'],
+      ['Munich, London', 'London', 'London'],
+      ['Remote, US', 'US', 'US'],
     ],
   );
   kept('anywhere, and one is not dropped', { drop: ['London'] }, [
@@ -157,6 +168,14 @@ describe('several places in one location', () => {
     },
     [
       ['Munich · Germany', 'Munich', 'Munich'],
+      ['Munich, Germany', 'Munich', 'Munich'],
+      ['Munich, Germany, Remote', 'Munich', 'Munich'],
+      ['Munich, Germany (Hybrid)', 'Munich', 'Munich'],
+      ['Munich, Germany (On-site)', 'Munich', 'Munich'],
+      ['Munich - Germany', 'Munich', 'Munich'],
+      ['London, UK, Remote possible', 'London', 'London'],
+      ['US, Remote-friendly', 'US', 'US'],
+      ['US, partially remote', 'US', 'US'],
       ['München · Deutschland', 'München', 'München'],
       ['US · Fully Remote', 'US', 'US'],
       ['100% Remote | US', 'US', 'US'],

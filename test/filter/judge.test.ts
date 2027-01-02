@@ -179,6 +179,14 @@ describe('matching', () => {
     assert.ok(!drops('Event-Manager', 'event manager'));
   });
 
+  it('every kind of dash is the same', () => {
+    assert.ok(drops('Co–Lead Events', 'co-lead'));
+    assert.ok(drops('Co-Lead Events', 'co‑lead'));
+    const config = filters({ drop: [{ id: 'A', title: ['co-lead'], why }] });
+    const { evidence } = judge(job({ title: 'Co–Lead Events' }), config);
+    assert.equal(evidence?.matched, 'Co–Lead');
+  });
+
   it('re: matches anywhere and ignores case', () => {
     assert.ok(drops('Softwareentwickler', 're:ENTWICKLER'));
     assert.ok(wants('Bookshop', 're:^book'));

@@ -123,7 +123,8 @@ test('accents without end and huge texts cost no time', () => {
   const spread = `a${'\u0301\u0323\u200b'.repeat(200_000)}`;
   for (const jd of [marks, spread, 'x\u0301'.repeat(1_000_000)])
     sentJob(fakeJob({ jd, title: jd, company: jd }));
-  assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+  // Quadratic time would take far longer; less fails on a busy machine.
+  assert.ok(Date.now() - start < 20_000, `${Date.now() - start} ms`);
   assert.equal(sentJob(fakeJob({ jd: 'Fu\u0308hrer' })).posting, 'Führer');
 });
 

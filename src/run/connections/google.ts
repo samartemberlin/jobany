@@ -2,8 +2,8 @@ import { z } from 'zod';
 import type { Ask } from './ask.ts';
 import { noAnswer, refused } from './fix.ts';
 
-const Token = z.object({ access_token: z.string() });
-const TokenRefused = z.object({
+export const Token = z.object({ access_token: z.string() });
+export const TokenRefused = z.object({
   error: z.enum([
     'invalid_grant',
     'invalid_client',
@@ -12,12 +12,12 @@ const TokenRefused = z.object({
   ]),
 });
 const Files = z.object({ files: z.array(z.unknown()) });
-const DriveError = z.object({
+export const DriveError = z.object({
   error: z.object({ errors: z.array(z.object({ reason: z.string() })) }),
 });
 
 /** Drive answers 403 for many reasons. Only these don't go away by waiting. */
-const DRIVE_403: Record<string, string> = {
+export const DRIVE_403: Record<string, string> = {
   insufficientPermissions: refused('Google'),
   accessNotConfigured:
     "the Drive API is switched off in the Google project. Ask Jobany's owner to switch it on.",

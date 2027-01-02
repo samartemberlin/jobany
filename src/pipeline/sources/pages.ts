@@ -262,11 +262,14 @@ export async function fetchPageSources(
           'no jobs found (markup changed, or the board is empty)',
         );
       const keep = s.keep_location ? new RegExp(s.keep_location, 'i') : null;
-      jobs.push(
-        ...(keep
-          ? got.filter((j) => !j.location || keep.test(j.location!))
-          : got),
-      );
+      const kept = keep
+        ? got.filter((j) => !j.location || keep.test(j.location))
+        : got;
+      if (kept.length < got.length)
+        log(
+          `page source "${s.name}": ${got.length - kept.length} of ${got.length} jobs left out by keep_location`,
+        );
+      jobs.push(...kept);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       log(`page source "${s.name}" failed: ${msg}`);

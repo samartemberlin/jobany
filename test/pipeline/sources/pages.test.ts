@@ -158,6 +158,7 @@ test('fetchPageSources: paging stops when nothing new, keep_location trims, fail
     { fetchImpl, sleep: async () => {}, log: (m) => logs.push(m) },
   );
   assert.equal(rows.length, 1); // Berlin only
+  assert.ok(logs.some((l) => l.includes('1 of 2 jobs left out')));
   assert.equal(rows[0]!.location, 'Berlin');
   assert.equal(rows.errors.length, 1);
   assert.ok(logs.some((l) => l.includes('Broken')));

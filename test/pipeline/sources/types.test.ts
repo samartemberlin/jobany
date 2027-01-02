@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { fetchAusbildung } from '../../../src/pipeline/sources/ausbildung.ts';
+import type { fetchArbeitsagentur } from '../../../src/pipeline/sources/arbeitsagentur.ts';
 import { fetchLinkedinSearch } from '../../../src/pipeline/sources/linkedin.ts';
 import type {
   fetchPageSources,
@@ -20,7 +20,7 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const sameResult: [
   Same<Awaited<ReturnType<typeof fetchRssSources>>, SourceResult>,
   Same<Awaited<ReturnType<typeof fetchPageSources>>, SourceResult>,
-  Same<Awaited<ReturnType<typeof fetchAusbildung>>, SourceResult>,
+  Same<Awaited<ReturnType<typeof fetchArbeitsagentur>>, SourceResult>,
   Same<ReturnType<typeof parseRssJobs>, ScanRow[]>,
   Same<ReturnType<typeof parseEmbeddedJobs>, ScanRow[]>,
 ] = [true, true, true, true, true];

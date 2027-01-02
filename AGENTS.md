@@ -1,6 +1,6 @@
 # Agents guide for Jobany
 
-Jobany is a TypeScript tool that finds jobs from career-ops and LinkedIn, filters them with plain code, scores them with Claude, and puts them on a Trello board. Instructions live here; CLAUDE.md only points here.
+Jobany is a TypeScript tool that finds jobs from career-ops, Arbeitsagentur and LinkedIn, filters them with plain code, scores them with Claude, and puts them on a Trello board. Instructions live here; CLAUDE.md only points here.
 
 ## Repo map
 
@@ -10,6 +10,7 @@ career-ops/         submodule (pinned), never edited
 src/config/         load.ts  schema.ts  rules-check.ts  yaml-lines.ts  privacy.ts
 src/filter/         judge.ts  places.ts  employment.ts  phrases.ts  (drops jobs; no network)
 src/run/            check-connections.ts  connections/  (what the workflows start)
+                    sources-plan.ts  scan.ts  career-ops.ts  (one night's search)
 src/trello/         guard.ts  (the one way to the board)  client.ts  card-text.ts  markers.ts  hers.ts  …  (what the board says)
 src/record/         record.ts  files.ts  log.ts  redact.ts  (files of a run, kept as artifacts; no keys in them)
 src/drive/          drive.ts  google.ts  docs.ts  names.ts  (a folder per job; never stops a run)

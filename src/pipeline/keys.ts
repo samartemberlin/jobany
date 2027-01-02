@@ -95,7 +95,3 @@ export function norm(s: string): string {
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 }
-
-export function fingerprint(company: string, title: string): string {
-  return sha1(`${norm(company)}|${norm(title)}`).slice(0, 12);
-}

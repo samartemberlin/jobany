@@ -20,7 +20,7 @@ function finder(phrase: string, mode: 'word' | 'inside'): Phrase['find'] {
 }
 
 /**
- * Prepares phrases from filters.yml. Case, accents, ß/ss and ü/ue never matter.
+ * Prepares phrases from filters.yml. Case, accents, ß/ss, ü/ue and the kind of dash never matter.
  * - `word`, for what drops a job and for places: whole words only.
  * - `inside`, for what saves a job: also inside words, except phrases under 4 characters. A hyphen in the text counts as a
  *   space too, so "event manager" finds "Event-Manager".

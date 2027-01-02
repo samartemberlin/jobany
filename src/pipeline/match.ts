@@ -3,13 +3,14 @@
 function foldChar(cp: string): string {
   if (cp < '\x80') return cp.toLowerCase();
   if (cp === 'ß' || cp === 'ẞ') return 'ss';
+  if (/\p{Pd}/u.test(cp)) return '-';
   return cp
     .normalize('NFKD')
     .replace(/\p{Mn}/gu, '')
     .toLowerCase();
 }
 
-/** Lowercase + remove diacritics + ß→ss. */
+/** Lowercase + remove diacritics + ß→ss, and one kind of dash. */
 export function fold(s: string): string {
   let out = '';
   for (const cp of s) out += foldChar(cp);

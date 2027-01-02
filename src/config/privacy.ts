@@ -1,11 +1,11 @@
 /**
  * Personal-data detection patterns and scanner.
- * Used by tools/check-personal-data.ts and by the about.md validator in Task 2.
+ * Used by tools/check-personal-data.ts and by the about.md validator in load.ts.
  */
 
 export type Finding = {
   line: number;
-  kind: 'email' | 'phone' | 'trello' | 'google';
+  kind: 'email' | 'phone' | 'trello' | 'google' | 'link';
   match: string;
 };
 
@@ -53,6 +53,9 @@ export function isPhone(match: string): boolean {
   return digitCount(s) >= 7 && !isNumberRange(s);
 }
 
+// Real months only (01-12). Any two digits would also strip "20" in "+49 30.20/…".
+const REAL_MONTH = '(?:0?[1-9]|1[0-2])';
+
 // Replace date-like sequences and UUIDs with spaces before phone scanning.
 function stripDatelike(line: string): string {
   return (
@@ -62,14 +65,92 @@ function stripDatelike(line: string): string {
         /[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/gi,
         (m) => ' '.repeat(m.length),
       )
-      // European dates: DD.MM.YYYY with a real calendar year (19xx or 20xx).
-      .replace(/\d{1,2}\.\d{1,2}\.(?:19|20)\d{2}/g, (m) => ' '.repeat(m.length))
+      // European dates: DD.MM.YYYY with real months, digit boundaries.
+      .replace(
+        new RegExp(
+          `(?<!\\d)\\d{1,2}\\.${REAL_MONTH}\\.(?:19|20)\\d{2}(?!\\d)`,
+          'g',
+        ),
+        (m) => ' '.repeat(m.length),
+      )
+      // MM/YYYY or MM.YYYY (real months 1-12, full 4-digit year), digit boundaries.
+      .replace(
+        new RegExp(`(?<!\\d)${REAL_MONTH}[./](?:19|20)\\d{2}(?!\\d)`, 'g'),
+        (m) => ' '.repeat(m.length),
+      )
       // ISO/slash dates with real calendar years (19xx or 20xx), optional time.
       .replace(
         /(?<!\d)(?:19|20)\d{2}[-/]\d{2}[-/]\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?)?(?!\d)/g,
         (m) => ' '.repeat(m.length),
       )
   );
+}
+
+// ---- Links, only looked for in about.md ----------------------------------
+
+const ENDINGS =
+  'com|de|org|net|io|eu|co|uk|me|app|dev|info|berlin|fm|ly|at|ch|nl|fr|it|es|us|edu|gov|ai|tv|xyz|blog|page|site|online|cc|pl|so|art';
+
+// A bare domain needs a known ending in small letters, so "ASP.NET" and "Berlin.It" pass.
+// With a path, any ending counts, except in "Node.js/Express", "ASP.NET/C#" and "B.Sc/M.Sc".
+const LINK = new RegExp(
+  '[A-Za-z][A-Za-z0-9+.-]*://\\S+' +
+    '|(?<![\\p{L}\\p{N}])(?i:www\\.|mailto:|tel:)\\S+' +
+    '|(?<![\\p{L}\\p{N}@.-])(?!ASP\\.NET/)(?:[\\p{L}\\p{N}-]+\\.)+' +
+    `(?:(?:${ENDINGS})(?![\\p{L}\\p{N}])(?:/\\S*)?` +
+    `|(?!(?i:js)/)(?:[a-z]{2,}|[A-Z]{2,}|(?i:${ENDINGS}))/\\S+)`,
+  'gu',
+);
+
+export function findLinks(text: string): Finding[] {
+  return text
+    .split('\n')
+    .flatMap((line, i) =>
+      [...line.matchAll(LINK)].map(
+        ([match]): Finding => ({ line: i + 1, kind: 'link', match }),
+      ),
+    );
+}
+
+// ---- about.md: this text goes to the AI ----------------------------------
+
+const DAY = '(?:0?[1-9]|[12]\\d|3[01])';
+const YEAR = '(?:19|20)\\d{2}';
+const DATE = [
+  `(?:(?:${DAY}[./])?${REAL_MONTH}[./])?${YEAR}`, // 1/2/2020 or 9/2019 or 2019
+  `${YEAR}[-/]${REAL_MONTH}(?:[-/]${DAY})?`, // 2019-10, 2019/10/01
+  `${REAL_MONTH}/\\d{2}`, // 10/19
+  '97[89](?:[- ]?\\d){10}', // ISBN
+].join('|');
+// The end allows for "from - to (2 years)", where the match stops after the 2.
+const ONLY_DATES = new RegExp(
+  `^(?:${DATE})(?:[\\s()–-]+(?:${DATE}))*(?:\\s*\\(\\d{1,2})?$`,
+);
+
+/** Emails, phone numbers and links in the text of about.md, in plain words. */
+export function findInAbout(text: string): { line: number; text: string }[] {
+  const contacts = findPersonalData(text, []).filter(
+    (f) =>
+      f.kind === 'email' || (f.kind === 'phone' && !ONLY_DATES.test(f.match)),
+  );
+  // Trello and Google addresses are links too.
+  return [...contacts, ...findLinks(text)].map(({ line, kind, match }) => {
+    const name = /^([^./:]+)\.[^./:]+$/.exec(match)?.[1];
+    const what =
+      kind === 'email'
+        ? 'an email'
+        : kind === 'phone'
+          ? 'a phone number'
+          : 'a link';
+    const advice =
+      what === 'a link' && name
+        ? `write "${name}" instead of "${match}"`
+        : 'take it out';
+    return {
+      line,
+      text: `this text goes to the AI and must not contain ${what}: ${advice}.`,
+    };
+  });
 }
 
 /**

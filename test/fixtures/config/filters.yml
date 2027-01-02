@@ -1,0 +1,41 @@
+places:
+  keep:
+    - Berlin
+    - Remote
+  drop:
+    - United States
+    - UK only
+employment:
+  drop: []
+want:
+  - profile: Events
+    title:
+      - event
+      - veranstaltung
+      - konferenz
+      - festival
+  - profile: Publishing
+    title:
+      - verlag
+      - lektor
+      - editor
+      - "re:\\bbooks?\\b"
+drop:
+  - id: STUDENT_ONLY
+    title:
+      - werkstudent
+      - working student
+    why: graduated, so these are not open
+  - id: TECHNICAL
+    title:
+      - engineer
+      - "re:entwickler"
+      - developer
+    unless:
+      - assistant
+      - assistenz
+    why: every technical job rated got 1 or 2 of 5
+  - id: FIVE_YEARS
+    text:
+      - "re:(mindestens|at least) 5 (jahre|years).{0,20}(erfahrung|experience)"
+    why: 0-1 years of experience

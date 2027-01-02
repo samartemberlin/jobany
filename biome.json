@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": ["**", "!career-ops"]
+    "includes": ["**", "!career-ops", "!**/*.md"]
   },
   "formatter": {
     "enabled": true,

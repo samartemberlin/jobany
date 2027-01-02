@@ -1,0 +1,12 @@
+{
+  "name": "jobany",
+  "owner": { "name": "Jobany" },
+  "description": "Plugins for running your own job search with Jobany.",
+  "plugins": [
+    {
+      "name": "job-search",
+      "source": "./plugins/job-search",
+      "description": "Set up, steer and understand your job search by talking to Claude."
+    }
+  ]
+}

@@ -11,6 +11,8 @@ src/config/         load.ts  schema.ts  rules-check.ts  yaml-lines.ts  privacy.t
 src/filter/         judge.ts  places.ts  employment.ts  phrases.ts  (drops jobs; no network)
 src/run/            check-connections.ts  connections/  (what the workflows start)
 src/record/         record.ts  files.ts  log.ts  redact.ts  (files of a run, kept as artifacts; no keys in them)
+.claude-plugin/     marketplace.json  (lets people add the plugin from this repo)
+plugins/job-search/ skills for the user's Claude project; no code
 config/defaults/    sources.yml  (copied into the user's repo at setup)
 tools/              check-personal-data.ts  personal-data-allow.txt  connect.ts  connect/
 test/               config/  filter/  record/  run/  tools/  repo.test.ts  workflow-rules.ts

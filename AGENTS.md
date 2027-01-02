@@ -10,9 +10,10 @@ career-ops/         submodule (pinned), never edited
 src/config/         load.ts  schema.ts  rules-check.ts  yaml-lines.ts  privacy.ts
 src/filter/         judge.ts  places.ts  employment.ts  phrases.ts  (drops jobs; no network)
 src/run/            check-connections.ts  connections/  (what the workflows start)
+src/record/         record.ts  files.ts  log.ts  redact.ts  (files of a run, kept as artifacts; no keys in them)
 config/defaults/    sources.yml  (copied into the user's repo at setup)
 tools/              check-personal-data.ts  personal-data-allow.txt
-test/               config/  filter/  run/  tools/  repo.test.ts  workflow-rules.ts
+test/               config/  filter/  record/  run/  tools/  repo.test.ts  workflow-rules.ts
 AGENTS.md  CLAUDE.md (@AGENTS.md)  INVARIANTS.md  README.md  LICENSE
 ```
 

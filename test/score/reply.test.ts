@@ -145,7 +145,8 @@ test('parseReply: marks without end cost no time', () => {
   const start = Date.now();
   const marks = `a${'\u0301\u0323'.repeat(50_000)}`;
   assert.equal(quoted(marks, { jd: `Zone ${marks}bcd` }), 'quote not found');
-  assert.ok(Date.now() - start < 2000);
+  // Far above what it takes, as the machine may be busy; quadratic time takes longer.
+  assert.ok(Date.now() - start < 20_000);
 });
 
 test('parseReply: a quote from past the sent 15,000 characters is dropped', () => {

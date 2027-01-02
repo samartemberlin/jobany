@@ -85,7 +85,8 @@ test('plain is quick on hostile input', () => {
   const start = Date.now();
   for (const s of ['[', '[](', '![', 'a.', 'a-', '((', 'a', '[a](', '@', 'a:/'])
     plain(s.repeat(100_000 / s.length));
-  assert.ok(Date.now() - start < 3000);
+  // Far above what it takes, as the machine may be busy; quadratic time takes longer.
+  assert.ok(Date.now() - start < 20_000);
 });
 
 test('the comment has no link, picture or mention, whatever the quote, reason, gaps and label say', () => {

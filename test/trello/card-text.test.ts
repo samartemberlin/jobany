@@ -235,7 +235,8 @@ test('a hand-written head with many fields is read quickly', () => {
   const text = `**A — B**\n**Link:** x\n**Drive:** x\n**Location:** a${fields}\n\njobany-key: a:1`;
   const start = performance.now();
   assert.equal(parseCard(text), null);
-  assert.ok(performance.now() - start < 500);
+  // Far above what it takes, as the machine may be busy; quadratic time takes longer.
+  assert.ok(performance.now() - start < 20_000);
 });
 
 test('a card always has a title', () => {

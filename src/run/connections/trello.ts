@@ -1,10 +1,9 @@
 import { z } from 'zod';
+import { BOARD_UNREADABLE, boardProblem } from '../../trello/private.ts';
 import { type Ask, isRefusal } from './ask.ts';
 import { noAnswer, refused } from './fix.ts';
 
 const API = 'https://api.trello.com/1';
-const BOARD_UNREADABLE =
-  "this account can't read the board. Correct board_id in config/settings.yml, or sign in with the board's account. Run: connect trello";
 const Me = z.object({ id: z.string() });
 const Board = z.object({
   closed: z.boolean(),
@@ -40,8 +39,5 @@ export async function checkTrello(
     return BOARD_UNREADABLE;
   const board = Board.safeParse(answer.body);
   if (answer.status !== 200 || !board.success) return noAnswer(answer.status);
-  if (board.data.closed) return 'the board is closed. Reopen it in Trello.';
-  if (board.data.prefs.permissionLevel !== 'private')
-    return "the board isn't private. Set its visibility to Private in Trello.";
-  return null;
+  return boardProblem(board.data);
 }

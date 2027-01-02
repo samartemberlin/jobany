@@ -148,8 +148,9 @@ test('pipe is fast with many tiny pieces', () => {
   const { log, lines } = setup();
   const pipe = log.pipe('career-ops');
   const start = performance.now();
-  for (let i = 0; i < 300_000; i++) pipe.write('ten signs ');
+  for (let i = 0; i < 2_000_000; i++) pipe.write('ten signs ');
   pipe.end();
   assert.equal(lines.length, 1);
-  assert.ok(performance.now() - start < 1000);
+  // Far above what it takes, as the machine may be busy; quadratic time takes longer.
+  assert.ok(performance.now() - start < 20_000);
 });

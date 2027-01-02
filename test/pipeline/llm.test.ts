@@ -444,10 +444,10 @@ test('runClaude takes output that comes just after the end', async () => {
   assert.equal(run.stdout, 'late');
 });
 
-// It ends at once or stays, and leaves a process behind that keeps the output open for 4 seconds.
+// It ends at once or stays, and leaves a process behind that keeps the output open for 20 seconds.
 const withGrandchild = (rest: string) =>
   nodeInstead(`
-    require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 4000)'], { stdio: 'inherit' }).unref();
+    require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20_000)'], { stdio: 'inherit' }).unref();
     process.stdout.write('done'); ${rest}`);
 
 test('runClaude does not wait for a process that claude left behind', async () => {
@@ -462,11 +462,11 @@ test('runClaude does not wait for a process that claude left behind', async () =
     runClaude([], '', {
       ...opts,
       timeoutMs: 500,
-      spawnImpl: withGrandchild('setTimeout(() => {}, 4000)'),
+      spawnImpl: withGrandchild('setTimeout(() => {}, 20_000)'),
     }),
     /no answer/,
   );
-  assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+  assert.ok(Date.now() - start < 15_000, `${Date.now() - start} ms`);
 });
 
 test('runClaude rejects when the command cannot start or is killed', async () => {

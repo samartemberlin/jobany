@@ -128,6 +128,26 @@ test('search: paginates until empty, dedups across queries, marks remote, sleeps
   assert.deepEqual(rows.unreached, []);
 });
 
+test('a job from a search for remote work says so in its place, also when a normal search finds it too', async () => {
+  const normal = { location: 'Berlin', queries: ['A'] };
+  const remote = { location: 'Germany', remote: true, queries: ['A'] };
+  const onePage = async (url: string) =>
+    res(200, url.includes('start=0') ? searchHtml : '');
+  const places = async (...searches: (typeof normal)[]) => {
+    const rows = await fetchLinkedinSearch(
+      { searches, max_total_minutes: 60 },
+      { fetchImpl: onePage, sleep: noSleep, log() {} },
+    );
+    return rows.map((r) => r.location ?? '');
+  };
+  const berlin = 'Berlin, Germany (Remote)';
+  const marked = [berlin, berlin, 'Germany (Remote)']; // the last one says so itself
+  assert.equal((await places(normal))[0], 'Berlin, Germany');
+  assert.deepEqual(await places(remote), marked);
+  assert.deepEqual(await places(normal, remote), marked);
+  assert.deepEqual(await places(remote, normal), marked);
+});
+
 test('rows carry query', async () => {
   const rows = await fetchLinkedinSearch(
     {

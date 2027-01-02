@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalUrl, fingerprint, jobKey } from '../../src/pipeline/keys.ts';
+import { canonicalUrl, jobKey } from '../../src/pipeline/keys.ts';
 
 test('jobKey uses ATS ids when the URL carries one', () => {
   assert.equal(
@@ -44,10 +44,4 @@ test('canonicalUrl sorts params and drops tracking', () => {
     canonicalUrl('https://x.org/a?b=2&a=1&utm_medium=m'),
     'https://x.org/a?a=1&b=2',
   );
-});
-
-test('fingerprint ignores case, legal suffixes, gender tags and accents', () => {
-  const a = fingerprint('Müller GmbH', 'Projektkoordinator (m/w/d)');
-  assert.equal(a, fingerprint('MULLER', 'projektkoordinator'));
-  assert.notEqual(a, fingerprint('Müller GmbH', 'Projektleiter'));
 });

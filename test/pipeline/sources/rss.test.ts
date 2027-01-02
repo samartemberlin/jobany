@@ -49,7 +49,11 @@ test('fetchRssSources isolates failures and reports empty feeds instead of silen
   );
   assert.equal(rows.length, 2);
   assert.equal(rows.errors.length, 2);
-  assert.equal(logs.length, 2);
+  assert.equal(logs.length, 3);
+  assert.equal(
+    logs[0],
+    'rss source "g": 1 of 3 entries without a title or link left out',
+  );
 });
 
 test('fetchRssSources calls onRaw with feed body and ignores a throwing onRaw', async () => {

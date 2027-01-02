@@ -7,6 +7,7 @@
 import { emitRaw } from '../emit-raw.ts';
 import { decodeEntities, htmlToText } from '../html.ts';
 import type { FetchLike } from '../jd.ts';
+import { markRemote } from '../place.ts';
 import type { ScanRow, SourceError, SourceResult } from './types.ts';
 
 const UA =
@@ -450,7 +451,7 @@ export async function fetchLinkedinSearch(
   } = opts;
   const errors: SourceError[] = [];
   const rows: ScanRow[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, ScanRow>();
   const unreached: { location: string; query: string; remote?: boolean }[] = [];
   const secs = Math.round(LINKEDIN_PACE.recencyDays * 86400);
   const deadline = Date.now() + cfg.max_total_minutes * 60000;
@@ -497,17 +498,21 @@ export async function fetchLinkedinSearch(
         }
         if (!cards.length) break;
         for (const c of cards) {
-          if (seen.has(c.id)) continue;
-          seen.add(c.id);
-          rows.push({
+          const known = seen.get(c.id);
+          // The search asked for remote work in this place, so its jobs are remote even if their place doesn't say so.
+          if (s.remote && known) known.location = markRemote(known.location);
+          if (known) continue;
+          const row: ScanRow = {
             url: c.url,
             title: c.title,
             company: c.company,
-            location: c.location,
+            location: s.remote ? markRemote(c.location) : c.location,
             posted: c.posted,
             source: 'linkedin',
             query: q,
-          });
+          };
+          seen.set(c.id, row);
+          rows.push(row);
         }
       }
     }

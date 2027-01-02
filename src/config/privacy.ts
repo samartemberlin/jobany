@@ -116,7 +116,13 @@ export function findLinks(text: string): Finding[] {
 
 const DAY = '(?:0?[1-9]|[12]\\d|3[01])';
 const YEAR = '(?:19|20)\\d{2}';
+// 2019/20, or both years in full: only two years in a row, or any "2034/56" would pass.
+const SCHOOL_YEAR = Array.from({ length: 200 }, (_, i) => {
+  const next = String(1901 + i);
+  return `${1900 + i}/(?:${next}|${next.slice(2)})`;
+}).join('|');
 const DATE = [
+  SCHOOL_YEAR,
   `(?:(?:${DAY}[./])?${REAL_MONTH}[./])?${YEAR}`, // 1/2/2020 or 9/2019 or 2019
   `${YEAR}[-/]${REAL_MONTH}(?:[-/]${DAY})?`, // 2019-10, 2019/10/01
   `${REAL_MONTH}/\\d{2}`, // 10/19
@@ -124,7 +130,7 @@ const DATE = [
 ].join('|');
 // The end allows for "from - to (2 years)", where the match stops after the 2.
 const ONLY_DATES = new RegExp(
-  `^(?:${DATE})(?:[\\s()–-]+(?:${DATE}))*(?:\\s*\\(\\d{1,2})?$`,
+  `^(?:${DATE})(?:(?:[\\s()–-]|\\s/\\s)+(?:${DATE}))*(?:\\s*\\(\\d{1,2})?$`,
 );
 
 /** Emails, phone numbers and links in the text of about.md, in plain words. */

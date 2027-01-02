@@ -255,6 +255,14 @@ refusesAll('sources.yml', [
   ],
 ]);
 
+refusesAll('sources.yml', [
+  [
+    'a name that is a map',
+    'rss:\n  - name: { a: b }\n    url: https://x.example\n',
+    [2, '"name" of entry 1 of "rss" must be text.'],
+  ],
+]);
+
 const ONE_TARGET = 'needs one of title, text, company or employment.';
 const everyJob = (p: string) => `"${p}" would match every job.`;
 const invalid = (p: string, why: string) =>
@@ -289,6 +297,13 @@ refusesAll('filters.yml', [
     [2, `rule A ${ONE_TARGET}`],
     [4, 'rule B has title and text. Keep only one of them.'],
     [8, 'rule 3 has no "id".'],
+  ],
+  [
+    'an id that is not text',
+    'drop:\n  - id: { a: b }\n    title: [x]\n    why: " "\n  - id: [a]\n    title: [x]\n    why: x\n',
+    [2, '"id" of rule 1 must be text.'],
+    [4, '"why" of rule 1 must not be empty.'],
+    [5, '"id" of rule 2 must be text.'],
   ],
   ['one message for one place', 'drop:\n  - 5\n', [2, `rule 1 ${GROUP}`]],
   [
@@ -485,6 +500,10 @@ describe('about.md stops the run on', () => {
     '01#70-12-#34-567',
     '20#19 - 20#21 (03#0) 12#34567',
     '+4#9 20#19 20#20',
+    '20#19/56 20#34/78',
+    '20#34/20#56',
+    '20#18/20#19 23#45678',
+    '20#19/20#20/12#34',
   ])
     stops(phone, notAllowed('a phone number'));
 
@@ -531,6 +550,11 @@ describe('about.md accepts', () => {
     'Seit 20#19 (20#20-20#21)',
     '1/2/20#20 - 3/4/20#21',
     '01.02.20#20 to 20#21-03',
+    'School 20#18/20#19 - 20#20/20#21',
+    '20#20/#21 - 20#22/#23',
+    'WS 20#15/20#16 - SS 20#18',
+    '19#99/20#00 - 20#01/#02',
+    '20#19 – 20#21 / 20#22 – 20#23',
     'ISBN 97#8-3-16-14#8410-0',
     'ASP.NET, ASP.NET/C#',
     'Berlin.It, work.At',

@@ -17,6 +17,8 @@ function listAt(data: unknown, path: Path): unknown[] {
   return Array.isArray(v) ? v : [];
 }
 
+const isPlain = (v: unknown) => typeof v === 'string' || typeof v === 'number';
+
 /** What a person would call this place: `"title" of rule TECHNICAL`. */
 export function nameOf(data: unknown, path: Path): string {
   const key = path.at(-1);
@@ -25,12 +27,17 @@ export function nameOf(data: unknown, path: Path): string {
   if (typeof key === 'string')
     return parent.length ? `"${key}" of ${nameOf(data, parent)}` : `"${key}"`;
 
-  const id = valueAt(data, [...path, 'id']) ?? key + 1;
+  const given = valueAt(data, [...path, 'id']);
+  const id = isPlain(given) ? given : key + 1;
   if (parent.length === 0) return `point ${id}`;
   if (parent.length === 1 && parent[0] === 'drop') return `rule ${id}`;
   const name = valueAt(data, [...path, 'name']);
-  return `entry ${name ? `"${name}"` : key + 1} of ${nameOf(data, parent)}`;
+  return `entry ${name && isPlain(name) ? `"${name}"` : key + 1} of ${nameOf(data, parent)}`;
 }
+
+/** The regular expression of a `re:` phrase. Composed letters, as in the texts it is used on. */
+export const toPattern = (phrase: string): RegExp =>
+  new RegExp(phrase.slice(3).normalize('NFC'), 'im');
 
 /** What is wrong with a phrase, or null. */
 function phraseProblem(phrase: string): string | null {
@@ -39,7 +46,7 @@ function phraseProblem(phrase: string): string | null {
   if (!/^re:\S/.test(phrase))
     return `"${phrase}" looks like a pattern. Write it as "re:word": small letters, no spaces around the colon.`;
   try {
-    const re = new RegExp(phrase.slice(3), 'im');
+    const re = toPattern(phrase);
     const unrelated = ['a', '7', 'Event Assistant\nBerlin'];
     return re.test('') || unrelated.every((s) => re.test(s))
       ? `"${phrase}" would match every job.`

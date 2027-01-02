@@ -80,7 +80,7 @@ test('BlockedUrlError has the right shape', () => {
   assert.ok(e instanceof BlockedUrlError);
   assert.equal(e.name, 'BlockedUrlError');
   assert.equal(e.reason, 'private range');
-  assert.ok(e.url.includes('10.0.0.1'));
+  assert.equal(e.url, 'https://10.0.0.1/path');
 });
 
 test('isPublicAddress blocks every listed range and passes public addresses', () => {

@@ -1,0 +1,103 @@
+import { fold } from '../pipeline/match.ts';
+import { firstHit, type Hit, type Phrase } from './phrases.ts';
+
+/*
+ * The rules for places, as in the old code except for 5 and for patterns, which the old code didn't have:
+ * 1. A location can list several places. ";" separates groups, and | / · • separate the parts of a group. A comma or a
+ *    dash doesn't: "London, UK" and "Remote - US" are one place.
+ * 2. A part is wanted if it has no `drop` phrase and has a `keep` phrase (any part will do if `keep` is empty). Two kinds
+ *    of parts never count as wanted:
+ *    - those that only say how, not where ("Fully Remote" in "US · Fully Remote");
+ *    - a country right after a dropped part of the same group that is no country itself ("Munich · Germany" is one place,
+ *      "US · Germany" are two).
+ * 3. A job with a wanted part stays. Otherwise it is dropped if a `drop` phrase is found in the whole location or in a part.
+ * 4. It is also dropped if `keep` is not empty and none of it is found in the whole location or in a part.
+ * 5. A location that is only a placeholder ("n/a", "3 locations") is unknown and stays.
+ * Phrases are whole words.
+ */
+const PLACE_SEPARATOR = /[|/·•]/;
+const WORK_MODE_WORDS = new Set(
+  'remote fully 100 first job only hybrid on site onsite home office homeoffice work from anywhere'.split(
+    ' ',
+  ),
+);
+const COUNTRIES = new Set([
+  ...['germany', 'deutschland', 'austria', 'osterreich', 'switzerland'],
+  ...['schweiz', 'united kingdom', 'uk', 'england', 'great britain'],
+  ...['ireland', 'france', 'netherlands', 'belgium', 'denmark', 'sweden'],
+  ...['spain', 'portugal', 'italy', 'poland', 'czechia', 'czech republic'],
+  ...['united states', 'usa', 'us', 'canada', 'india', 'singapore'],
+  ...['australia', 'europe', 'europa', 'eu', 'emea', 'dach'],
+]);
+
+// Compared without accents, case and punctuation.
+const PLACEHOLDER =
+  /^(|n a|k a|tbd|tba|unknown|unbekannt|not specified|keine angabe|(\d+|multiple|various|several|mehrere|diverse|verschiedene) (locations?|places?|cities|standorte?|orte))$/;
+
+export type Places = { keep: Phrase[]; drop: Phrase[] };
+
+const isPlaceholder = (location: string) =>
+  PLACEHOLDER.test(
+    fold(location)
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim(),
+  );
+const isCountry = (part: string) => COUNTRIES.has(fold(part));
+const isWorkModeOnly = (part: string) =>
+  fold(part)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .every((word) => WORK_MODE_WORDS.has(word));
+
+/** The first listed place that is wanted by itself, whatever else the location lists. */
+function wantedPart(
+  groups: string[][],
+  { keep, drop }: Places,
+): string | undefined {
+  const isDropped = (part: string) => firstHit(part, drop) !== null;
+  for (const parts of groups)
+    for (const [i, part] of parts.entries()) {
+      if (isWorkModeOnly(part) || isDropped(part)) continue;
+      if (keep.length > 0 && !firstHit(part, keep)) continue;
+      const before = parts[i - 1];
+      const isCountryOfDropped =
+        before !== undefined &&
+        isCountry(part) &&
+        !isCountry(before) &&
+        isDropped(before);
+      if (!isCountryOfDropped) return part;
+    }
+  return undefined;
+}
+
+/** `dropped` is why the job goes; `kept` is the `keep` phrase that was found. */
+export function checkPlace(
+  location: string,
+  places: Places,
+): { dropped: Hit | null; kept: Hit | null } {
+  // True for an empty one too.
+  if (isPlaceholder(location)) return { dropped: null, kept: null };
+  const groups = location.split(';').map((group) =>
+    group
+      .split(PLACE_SEPARATOR)
+      .map((part) => part.trim())
+      .filter(Boolean),
+  );
+  const wanted = wantedPart(groups, places);
+  if (wanted !== undefined)
+    return { dropped: null, kept: firstHit(wanted, places.keep) };
+
+  const find = (phrases: Phrase[]): Hit | null => {
+    for (const text of [location, ...groups.flat()]) {
+      const hit = firstHit(text, phrases);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const dropped = find(places.drop);
+  if (dropped) return { dropped, kept: null };
+  const kept = find(places.keep);
+  const notKept = places.keep.length > 0 && !kept;
+  // No phrase is to blame here, so the whole location is the evidence.
+  return { dropped: notKept ? { phrase: '', matched: location } : null, kept };
+}

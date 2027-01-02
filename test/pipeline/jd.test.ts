@@ -104,7 +104,7 @@ test('ATS key: falls through to page when career-ops returns null or short', asy
     },
   );
   assert.ok(r !== null);
-  assert.ok(fetched.includes('greenhouse.io'));
+  assert.equal(fetched, 'https://boards.greenhouse.io/acme/jobs/1');
 });
 
 test('JSON-LD: extracts description from schema.org JobPosting', async () => {

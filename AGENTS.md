@@ -11,6 +11,7 @@ src/config/         load.ts  schema.ts  rules-check.ts  yaml-lines.ts  privacy.t
 src/filter/         judge.ts  places.ts  employment.ts  phrases.ts  (drops jobs; no network)
 src/run/            check-connections.ts  connections/  (what the workflows start)
 src/record/         record.ts  files.ts  log.ts  redact.ts  (files of a run, kept as artifacts; no keys in them)
+src/trello/         card-text.ts  columns.ts  labels.ts  markers.ts  score-comment.ts  hers.ts  (what the board says, pure)
 .claude-plugin/     marketplace.json  (lets people add the plugin from this repo)
 plugins/job-search/ skills for the user's Claude project; no code
 config/defaults/    sources.yml  (copied into the user's repo at setup)

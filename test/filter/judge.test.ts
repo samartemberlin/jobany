@@ -257,6 +257,17 @@ describe('spelling', () => {
       assert.equal(judge(job({ title }), config).evidence?.matched, 'Menü');
   });
 
+  it('invisible characters in a posting do not hide a word', () => {
+    const rule = { id: 'R', why: 'x', text: ['eventmanager', 're:^B2$'] };
+    for (const jd of [
+      'a\nEvent\u00admanager',
+      'a Event\u200dmanager b',
+      'a\u200bEventmanager',
+      'a\nB\u00ad2\nc',
+    ])
+      assert.equal(judge(job({ jd }), filters({ drop: [rule] })).rule, 'R', jd);
+  });
+
   it('invisible characters and extra spaces do not hide a word', () => {
     assert.ok(wants('Event\u200bManager', 'event manager'));
     const config = (field: string, phrase: string) => ({

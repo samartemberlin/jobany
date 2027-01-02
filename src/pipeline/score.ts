@@ -17,7 +17,6 @@ import {
   callLLM,
   type Env,
   llmConfig,
-  type Message,
   QuotaExhausted,
 } from './llm.ts';
 
@@ -37,10 +36,6 @@ export type ScoreResult = {
   droppedPoints: DroppedPoint[];
   /** Where the posting was cut, null if it was sent whole. */
   cutAt: number | null;
-  /** The prompt as sent. */
-  messages: Message[];
-  /** The model's answer, unchanged. */
-  text: string;
   tokens: number;
   version: string;
   model: string;
@@ -100,8 +95,6 @@ export async function scoreJob(
     sum: addUp(reply.fit, reply.points, ctx.points),
     droppedPoints,
     cutAt: sent.cutAt,
-    messages,
-    text: answer.text,
     tokens,
     version: promptVersion(ctx),
     model: ctx.llm.model,
@@ -112,7 +105,10 @@ export type ScoreAllOpts = ScoreOpts & {
   concurrency?: number;
   /** Epoch ms after which no new job is started. */
   deadline?: number;
-  /** Called once per scored job; the job counts as scored only when this resolves. */
+  /**
+   * Called once per scored job. If it throws, no more jobs are scored, and `scoreAll` throws the same error once the
+   * calls already running are done. So an error that is only about one card must be caught in here.
+   */
   onResult?: (r: ScoreResult) => Promise<void>;
   outagePauseMs?: number;
   /** Pauses in a row, without a score in between, before the run stops. */
@@ -144,6 +140,7 @@ export async function scoreAll(
   } = opts;
   const results: ScoreResult[] = [];
   const errors: ScoreAllResult['errors'] = [];
+  let failure: { error: unknown } | null = null; // of onResult
   const fresh = [...jobs];
   const again: Job[] = []; // failed once without a clear reason; they come last
   const failedOnce = new Set<Job>();
@@ -202,25 +199,36 @@ export async function scoreAll(
         return;
       }
       const job = next();
+      let r: ScoreResult;
       try {
-        const r = await scoreJob(ctx, job, {
+        r = await scoreJob(ctx, job, {
           ...opts,
           onTokens: (n) => {
             tokens += n;
             opts.onTokens?.(n);
           },
         });
-        pauses = 0;
+      } catch (e) {
+        handleFailure(job, e);
+        continue;
+      }
+      pauses = 0;
+      try {
         await onResult?.(r);
         results.push(r);
       } catch (e) {
-        handleFailure(job, e);
+        // What scores are for is broken, so no more are paid for.
+        failure ??= { error: e };
+        stop(
+          `score of ${oneLine(job.key, 300)} not stored: ${(e as Error).message}`,
+        );
       }
     }
   }
   await Promise.all(
     Array.from({ length: Math.min(concurrency, jobs.length) }, worker),
   );
+  if (failure) throw (failure as { error: unknown }).error;
   return {
     results,
     errors,

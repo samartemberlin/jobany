@@ -125,7 +125,7 @@ export async function fetchArbeitsagentur(
           throw new Error('unexpected answer, no list of jobs');
         const found = parseArbeitsagentur(json);
         for (const row of found) {
-          const known = rows.get(row.url) ?? row;
+          const known = rows.get(row.url) ?? { ...row, query: keyword };
           if (nationwide && REMOTE_TITLE.test(row.title))
             known.location = markRemote(known.location);
           rows.set(row.url, known);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { QuotaExhausted } from '../../src/pipeline/llm.ts';
 import {
   type ScoreAllOpts,
   scoreAll,
@@ -35,7 +36,7 @@ test('scoreContext takes prompts, points and model from the config', () => {
   assert.equal(ctx.llm.model, config.settings.scorer.model);
 });
 
-test('scoreJob returns the checked reply, the sum, the prompt and the raw text', async () => {
+test('scoreJob returns the checked reply, and the sum, and sends the prompt', async () => {
   const ctx = fakeContext();
   const fake = fakeClaude(goodAnswer);
   const r = await scoreJob(ctx, fakeJob(), { ...fake, today, log });
@@ -43,9 +44,10 @@ test('scoreJob returns the checked reply, the sum, the prompt and the raw text',
   assert.equal(r.reply.fit, 7);
   assert.equal(r.sum.total, 5);
   assert.equal(r.cutAt, null);
-  assert.deepEqual(r.messages, buildMessages(ctx, fakeSent()));
-  assert.equal(fake.calls[0]?.input, r.messages[1]?.content);
-  assert.equal(r.text, goodAnswer('ashby:77'));
+  assert.equal(
+    fake.calls[0]?.input,
+    buildMessages(ctx, fakeSent())[1]?.content,
+  );
   assert.equal(r.tokens, 652);
   assert.equal(r.version, promptVersion(ctx));
   assert.equal(r.model, 'haiku');
@@ -107,7 +109,7 @@ test('a broken reply gets exactly one more try', async () => {
   const once = fakeClaude((key, call) => (call === 1 ? 'no' : goodAnswer(key)));
   const r = await scoreJob(fakeContext(), fakeJob(), { ...once, today, log });
   assert.equal(once.calls.length, 2);
-  assert.equal(r.text, goodAnswer('ashby:77'));
+  assert.equal(r.reply.fit, 7);
   assert.equal(r.tokens, 2 * 652);
 
   const always = fakeClaude(() => 'no');
@@ -174,25 +176,34 @@ test('scoreAll calls onResult once per scored job', async () => {
   assert.deepEqual([r.errors, r.aborted, r.left], [[], null, 0]);
 });
 
-test('scoreAll: a bad reply or a failing onResult is an error of that job only', async () => {
+test('scoreAll: a bad reply is an error of that job only', async () => {
   const { run } = all(
     (key) => (key === 'a' ? 'no' : goodAnswer(key)),
-    ['a', 'b', 'c'],
-    {
-      concurrency: 1,
-      onResult: async (r) => {
-        if (r.key === 'b') throw new Error('board down');
-      },
-    },
+    ['a', 'b'],
+    { concurrency: 1 },
   );
   const r = await run;
-  assert.deepEqual(keysOf(r.results), ['c']);
-  assert.deepEqual(r.errors, [
-    { key: 'a', error: 'the reply is not JSON' },
-    { key: 'b', error: 'board down' },
-  ]);
-  assert.equal(r.tokens, 4 * 652); // both tries of a, b and c
+  assert.deepEqual(keysOf(r.results), ['b']);
+  assert.deepEqual(r.errors, [{ key: 'a', error: 'the reply is not JSON' }]);
+  assert.equal(r.tokens, 3 * 652); // both tries of a, and b
   assert.equal(r.aborted, null);
+});
+
+test('scoreAll: a failing onResult ends the run with its error, and no more scores are paid for', async () => {
+  const lines: string[] = [];
+  const { fake, run } = all(goodAnswer, ['a', 'b', 'c', 'd'], {
+    concurrency: 1,
+    log: (l) => lines.push(l),
+    onResult: async (r) => {
+      // Would be a used-up limit or an outage if the model said it.
+      if (r.key === 'b') throw new QuotaExhausted('board down', true);
+    },
+  });
+  await assert.rejects(run, (e) => e instanceof QuotaExhausted);
+  assert.deepEqual(keysOf(fake.calls), ['a', 'b']);
+  assert.deepEqual(lines, [
+    'scoring stopped: score of b not stored: board down',
+  ]);
 });
 
 test('scoreAll stops at a used-up limit and leaves the rest', async () => {

@@ -1,8 +1,7 @@
 import type { Job } from './keys.ts';
+import { markRemote } from './place.ts';
 
-const MAX_TEXT = 20_000;
-
-/** Schema.org JobPosting fields that samjobs reads. */
+/** The fields of a schema.org JobPosting that are read. */
 export type JobPosting = {
   '@type'?: string | string[];
   '@graph'?: unknown[];
@@ -10,41 +9,78 @@ export type JobPosting = {
   validThrough?: unknown;
   datePosted?: unknown;
   employmentType?: unknown;
+  jobLocation?: unknown;
+  jobLocationType?: unknown;
+  applicantLocationRequirements?: unknown;
   [key: string]: unknown;
 };
 
-const ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-  auml: 'ä',
-  ouml: 'ö',
-  uuml: 'ü',
-  Auml: 'Ä',
-  Ouml: 'Ö',
-  Uuml: 'Ü',
-  szlig: 'ß',
-  ndash: '–',
-  mdash: '—',
-  hellip: '…',
-};
+// The names of U+00A0 to U+00FF, in order.
+const LATIN_1 = (
+  'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr ' +
+  'deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest ' +
+  'Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ' +
+  'ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig ' +
+  'agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml ' +
+  'eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'
+).split(' ');
 
+const ENTITIES = new Map<string, string>([
+  ...LATIN_1.map((name, i): [string, string] => [
+    name,
+    String.fromCharCode(0xa0 + i),
+  ]),
+  ...Object.entries({
+    amp: '&',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    apos: "'",
+    nbsp: ' ',
+    ensp: ' ',
+    emsp: ' ',
+    thinsp: ' ',
+    zwnj: '',
+    zwj: '',
+    ndash: '–',
+    mdash: '—',
+    hellip: '…',
+    bull: '•',
+    euro: '€',
+    trade: '™',
+    lsquo: '‘',
+    rsquo: '’',
+    sbquo: '‚',
+    ldquo: '“',
+    rdquo: '”',
+    bdquo: '„',
+    lsaquo: '‹',
+    rsaquo: '›',
+    minus: '−',
+    rarr: '→',
+    OElig: 'Œ',
+    oelig: 'œ',
+    Scaron: 'Š',
+    scaron: 'š',
+  }),
+]);
+
+/** Soft hyphens go, however they are written: they only say where a line may break. */
 export function decodeEntities(s: string): string {
-  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
-    if (e[0] === '#') {
-      const cp =
-        e[1]!.toLowerCase() === 'x'
-          ? parseInt(e.slice(2), 16)
-          : parseInt(e.slice(1), 10);
-      return Number.isFinite(cp) && cp > 0 && cp < 0x110000
-        ? String.fromCodePoint(cp)
-        : m;
-    }
-    return ENTITIES[e] ?? ENTITIES[e.toLowerCase()] ?? m;
-  });
+  return s
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (m, e: string) => {
+      if (e[0] === '#') {
+        const cp =
+          e[1]!.toLowerCase() === 'x'
+            ? parseInt(e.slice(2), 16)
+            : parseInt(e.slice(1), 10);
+        return Number.isFinite(cp) && cp > 0 && cp < 0x110000
+          ? String.fromCodePoint(cp)
+          : m;
+      }
+      return ENTITIES.get(e) ?? ENTITIES.get(e.toLowerCase()) ?? m;
+    })
+    .replaceAll('\u00ad', '');
 }
 
 const LINE_ENDS = new Set(
@@ -188,9 +224,37 @@ const line = (v: unknown): string | undefined => {
 const field = (v: unknown, k: string): unknown =>
   v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined;
 
+/** Every place once: "Munich; Berlin". Undefined if none is named and it isn't remote. */
+export function postingPlaces(
+  jp: Pick<
+    JobPosting,
+    'jobLocation' | 'jobLocationType' | 'applicantLocationRequirements'
+  >,
+): string | undefined {
+  const isRemote = /telecommute/i.test(String(jp.jobLocationType ?? ''));
+  const places = [jp.jobLocation].flat().map((place) => {
+    const address = field(place, 'address');
+    if (typeof address === 'string') return line(address);
+    // For remote work the country decides: "New York, US" is not for someone in Germany.
+    return [
+      'addressLocality',
+      'addressRegion',
+      ...(isRemote ? ['addressCountry'] : []),
+    ]
+      .map((name) => field(address, name))
+      .map((part) => line(field(part, 'name') ?? part))
+      .filter(Boolean)
+      .join(', ');
+  });
+  if (isRemote)
+    for (const from of [jp.applicantLocationRequirements].flat())
+      places.push(line(field(from, 'name')));
+  const all = [...new Set(places.filter(Boolean))].join('; ');
+  return (isRemote ? markRemote(all) : all) || undefined;
+}
+
 export function fromJobPosting(jp: JobPosting): Partial<Job> {
-  const jd = htmlToText(String(jp.description ?? '')).slice(0, MAX_TEXT);
-  const place = ([] as unknown[]).concat(jp.jobLocation ?? [])[0];
+  const jd = htmlToText(String(jp.description ?? ''));
   // Dates, deadline and employment type feed the filters; title, company and location serve card display.
   return {
     jd,
@@ -200,7 +264,7 @@ export function fromJobPosting(jp: JobPosting): Partial<Job> {
         ? jp.hiringOrganization
         : field(jp.hiringOrganization, 'name'),
     ),
-    location: line(field(field(place, 'address'), 'addressLocality')),
+    location: postingPlaces(jp),
     deadline: isoDate(jp.validThrough),
     posted: isoDate(jp.datePosted),
     employment_type: employmentText(jp.employmentType),

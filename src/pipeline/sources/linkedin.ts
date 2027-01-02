@@ -8,7 +8,7 @@ import { emitRaw } from '../emit-raw.ts';
 import { decodeEntities, htmlToText } from '../html.ts';
 import type { FetchLike } from '../jd.ts';
 import { markRemote } from '../place.ts';
-import type { ScanRow, SourceError, SourceResult } from './types.ts';
+import type { ScanRow, SourceError, SourceResult, Unreached } from './types.ts';
 
 const UA =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -153,10 +153,16 @@ export type SearchCard = {
   url: string;
 };
 
+const CARD = /<li>\s*(?=<div class="base-card)/;
+
+/** Nothing found looks like this: `<!DOCTYPE html> <!---->`. */
+const isEmptyAnswer = (html: string): boolean =>
+  /^\s*(?:<!doctype[^<>]*>\s*)?(?:<!--[^<>]*-->\s*)*$/i.test(html);
+
 /** Split a guest-search response into postings. Pure: tests feed it saved HTML. */
 export function parseCards(html: string): SearchCard[] {
   const out: SearchCard[] = [];
-  for (const card of html.split(/<li>\s*(?=<div class="base-card)/).slice(1)) {
+  for (const card of html.split(CARD).slice(1)) {
     const id = /data-entity-urn="urn:li:jobPosting:(\d+)"/.exec(card)?.[1];
     const title = fieldRe(
       /class="base-search-card__title"[^>]*>([\s\S]*?)<\/h3>/,
@@ -287,6 +293,7 @@ async function getPatient(url: string, opts: PatientOpts): Promise<string> {
         if (Date.now() + ms >= deadline) {
           throw new OutOfTimeError(
             `${(e as Error).message}; no time left for quick retry`,
+            { cause: e },
           );
         }
         log(
@@ -309,6 +316,7 @@ async function getPatient(url: string, opts: PatientOpts): Promise<string> {
         if (Date.now() + ms >= deadline) {
           throw new OutOfTimeError(
             `${(e as Error).message}; no time left to wait ${Math.round(ms / 60000)} min`,
+            { cause: e },
           );
         }
         log(
@@ -422,8 +430,9 @@ export async function linkedinRequest(
 /**
  * Fetch LinkedIn search results for all (location, query) pairs in `cfg.searches`.
  * `unreached` lists every (location, query) pair that was not started or was cut off
- * because the overall deadline was hit or because the search was blocked with no time
- * left to wait. A blocked search does not disable description fetching.
+ * because the overall deadline was hit, because it was blocked until the retries or the
+ * time ran out, or because the answer was no page of jobs (also an error).
+ * A blocked search does not disable description fetching.
  */
 export async function fetchLinkedinSearch(
   cfg: {
@@ -437,11 +446,7 @@ export async function fetchLinkedinSearch(
     random?: () => number;
     onRaw?: (name: string, body: string) => void;
   } = {},
-): Promise<
-  SourceResult & {
-    unreached: { location: string; query: string; remote?: boolean }[];
-  }
-> {
+): Promise<SourceResult & { unreached: Unreached[] }> {
   const {
     fetchImpl = fetch as FetchLike,
     sleep = sleepMs,
@@ -452,28 +457,44 @@ export async function fetchLinkedinSearch(
   const errors: SourceError[] = [];
   const rows: ScanRow[] = [];
   const seen = new Map<string, ScanRow>();
-  const unreached: { location: string; query: string; remote?: boolean }[] = [];
+  const unreached: Unreached[] = [];
+  let tries = 0; // for the page being asked
+  let incomplete = 0;
   const secs = Math.round(LINKEDIN_PACE.recencyDays * 86400);
   const deadline = Date.now() + cfg.max_total_minutes * 60000;
-  const reqOpts = { fetchImpl, sleep, deadline, random, log, onRaw };
+  const countedFetch: FetchLike = (url, init) => {
+    tries++;
+    return fetchImpl(url, init);
+  };
+  const reqOpts = {
+    fetchImpl: countedFetch,
+    sleep,
+    deadline,
+    random,
+    log,
+    onRaw,
+  };
 
-  const pushUnreached = (s: (typeof cfg.searches)[number], q: string): void => {
+  const pushUnreached = (
+    s: (typeof cfg.searches)[number],
+    q: string,
+    why: Unreached['why'],
+  ): void => {
     unreached.push({
       location: s.location,
       query: q,
       ...(s.remote !== undefined ? { remote: s.remote } : {}),
+      why,
+      tries,
     });
   };
 
   for (const s of cfg.searches) {
     for (const q of s.queries) {
-      if (Date.now() >= deadline) {
-        pushUnreached(s, q);
-        continue;
-      }
       for (let page = 0; page < LINKEDIN_PACE.pages; page++) {
+        tries = 0;
         if (Date.now() >= deadline) {
-          pushUnreached(s, q);
+          pushUnreached(s, q, 'no time');
           break;
         }
         const url = `${SEARCH}?keywords=${encodeURIComponent(q)}&location=${encodeURIComponent(s.location)}&f_TPR=r${secs}&start=${page * 10}${s.remote ? '&f_WT=2' : ''}`;
@@ -484,10 +505,20 @@ export async function fetchLinkedinSearch(
             parts: ['linkedin', 'search', s.location, q, String(page)],
           });
           cards = parseCards(html);
+          if (!cards.length && !isEmptyAnswer(html)) {
+            pushUnreached(s, q, 'unreadable');
+            throw new Error(
+              'the answer is no page of jobs (sign-in page or changed markup?)',
+            );
+          }
+          incomplete += html.split(CARD).length - 1 - cards.length;
         } catch (e) {
           if (e instanceof OutOfTimeError || e instanceof LinkedInBlocked) {
             // Cut off by deadline or blocked with no retries left — query is unreached.
-            pushUnreached(s, q);
+            const blocked = [e, e.cause].some(
+              (x) => x instanceof LinkedInBlocked,
+            );
+            pushUnreached(s, q, blocked ? 'blocked' : 'no time');
           } else {
             errors.push({
               company: 'LinkedIn',
@@ -517,6 +548,8 @@ export async function fetchLinkedinSearch(
       }
     }
   }
+  if (incomplete > 0)
+    log(`linkedin: ${incomplete} cards without an id or title left out`);
   if (unreached.length > 0 && liStats.searchStopped === '') {
     liStats.searchStopped = `${unreached.length} quer${unreached.length === 1 ? 'y' : 'ies'} unreached`;
   }

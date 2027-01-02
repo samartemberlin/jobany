@@ -104,10 +104,13 @@ export const SourcesSchema = z.strictObject({
   rss: z.array(z.looseObject({ name: text, url: webAddress })).default([]),
   pages: z
     .array(
-      z.looseObject({
+      z.strictObject({
         name: text,
         url: webAddress,
         type: z.enum(['embedded-json', 'listing-jsonld']),
+        max_pages: positive.optional(),
+        link: text.optional(),
+        why: text.optional(),
       }),
     )
     .default([]),

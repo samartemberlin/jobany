@@ -7,13 +7,15 @@ import { fetchArbeitsagentur } from '../pipeline/sources/arbeitsagentur.ts';
 import { fetchLinkedinSearch } from '../pipeline/sources/linkedin.ts';
 import { fetchPageSources } from '../pipeline/sources/pages.ts';
 import { fetchRssSources } from '../pipeline/sources/rss.ts';
-import type {
-  ScanRow,
-  SourceError,
-  SourceResult,
+import {
+  type ScanRow,
+  type SourceError,
+  type SourceResult,
+  type Unreached,
+  whyUnreached,
 } from '../pipeline/sources/types.ts';
 import { runCareerOps } from './career-ops.ts';
-import type { ScanPlan, Search } from './sources-plan.ts';
+import type { ScanPlan } from './sources-plan.ts';
 
 const MAX_FETCH_BYTES = 10_000_000;
 /** Every source stops itself at the deadline and hands over what it has; one that doesn't is given up this much later. */
@@ -39,7 +41,7 @@ export type ScanOutput = {
   repeats: number;
   bySource: Record<string, number>;
   errors: SourceError[];
-  unreached: Search[];
+  unreached: Unreached[];
 };
 
 /** The same fetch, but every request ends at the deadline, so a source returns with what it has. */
@@ -74,7 +76,6 @@ const FILLED = [
   'posted',
   'deadline',
   'employment_type',
-  'seniority',
   'jd',
 ] as const;
 
@@ -120,7 +121,9 @@ export async function scanAll(
       setTimeout(resolve, Math.min(ms, Math.max(0, deadline - Date.now()))),
     );
   // Stays complete unless LinkedIn answers with its own list.
-  let unreached = plan.linkedin;
+  let unreached = plan.linkedin.map(
+    (search): Unreached => ({ ...search, why: 'no time', tries: 0 }),
+  );
 
   const sources: [string, boolean, () => Promise<SourceResult>][] = [
     [
@@ -173,7 +176,7 @@ export async function scanAll(
         if (!found.length && !found.errors.length && !unreached.length) {
           found.errors.push({
             company: 'LinkedIn',
-            error: 'no jobs from any search (sign-in page or changed markup?)',
+            error: 'no jobs from any search',
           });
         }
         return found;
@@ -220,7 +223,7 @@ export async function scanAll(
   for (const e of errors) log(`ERROR ${e.company}: ${e.error}`);
   for (const s of unreached) {
     log(
-      `not reached: LinkedIn "${s.query}" @ ${s.location}${s.remote ? ', remote' : ''}`,
+      `not reached: LinkedIn "${s.query}" @ ${s.location}${s.remote ? ', remote' : ''}: ${whyUnreached(s)}`,
     );
   }
   log(

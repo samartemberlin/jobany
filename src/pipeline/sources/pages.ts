@@ -4,8 +4,9 @@
 // Keys are assigned by the pipeline after scan.
 import { safeFetchLike } from '../../net/safe-fetch.ts';
 import { emitRaw } from '../emit-raw.ts';
-import { extractJobPosting, htmlToText } from '../html.ts';
+import { extractJobPosting, htmlToText, postingPlaces } from '../html.ts';
 import type { FetchLike } from '../jd.ts';
+import { canonicalUrl } from '../keys.ts';
 import type { ScanRow, SourceError, SourceResult } from './types.ts';
 
 const UA =
@@ -94,24 +95,25 @@ export function findJobObjects(
   return out;
 }
 
+/** Throws if the page has no readable job list at all, which is not the same as an empty one. */
 export function parseEmbeddedJobs(
   html: string,
   source: { name: string },
 ): ScanRow[] {
   const m = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html);
-  if (!m) return [];
+  if (!m) throw new Error('no job list in the page');
   let data: { props?: unknown } | unknown[];
   try {
     data = JSON.parse(m[1]!) as { props?: unknown } | unknown[];
   } catch {
-    return [];
+    throw new Error('the job list in the page is broken');
   }
   const byUrl = new Map<string, ScanRow>();
   const root = Array.isArray(data)
     ? data
     : ((data as { props?: unknown }).props ?? data);
   for (const j of findJobObjects(root)) {
-    const url = j.url.replace(/[?#].*$/, '');
+    const url = canonicalUrl(j.url);
     if (!byUrl.has(url))
       byUrl.set(url, {
         url: j.url,
@@ -149,6 +151,7 @@ type JsonLdJobPosting = {
   hiringOrganization?: { name?: unknown };
   jobLocation?: unknown;
   jobLocationType?: unknown;
+  applicantLocationRequirements?: unknown;
   datePosted?: unknown;
   [key: string]: unknown;
 };
@@ -157,25 +160,11 @@ export function jobFromJsonLd(
   jp: JsonLdJobPosting,
   source: { name: string; url: string },
 ): ScanRow {
-  const loc = ([] as unknown[]).concat(jp.jobLocation ?? [])[0] as
-    | { address?: unknown }
-    | undefined;
-  const addr = loc?.address;
-  const place =
-    typeof addr === 'string'
-      ? addr
-      : [
-          (addr as { addressLocality?: string } | undefined)?.addressLocality,
-          (addr as { addressRegion?: string } | undefined)?.addressRegion,
-        ]
-          .filter(Boolean)
-          .join(', ');
-  const isRemote = /telecommute/i.test(String(jp.jobLocationType ?? ''));
   return {
     url: source.url,
     title: clean(jp.title),
     company: clean(jp.hiringOrganization?.name) || source.name,
-    location: clean(place) || (isRemote ? 'Remote' : ''),
+    location: postingPlaces(jp) ?? '',
     posted: String(jp.datePosted ?? '').slice(0, 10),
     source: `page:${source.name}`,
   };
@@ -187,11 +176,11 @@ export type PageSource = {
   url: string;
   max_pages?: number;
   link?: string;
-  keep_location?: string;
 };
 
 /**
  * sources: [{name, type, url, max_pages?, link?}]. `url` may contain {page} for embedded-json paging.
+ * What was read before a failure is kept, and every failure is an error.
  */
 export async function fetchPageSources(
   sources: PageSource[] | null | undefined,
@@ -208,22 +197,40 @@ export async function fetchPageSources(
   const errors: SourceError[] = [];
   const jobs: ScanRow[] = [];
   for (const s of sources ?? []) {
+    const fail = (error: string): void => {
+      log(`page source "${s.name}" failed: ${error}`);
+      errors.push({ company: s.name, error });
+    };
+    const before = { jobs: jobs.length, errors: errors.length };
     try {
-      const got: ScanRow[] = [];
       if (s.type === 'embedded-json') {
-        for (let page = 1; page <= (s.max_pages ?? 1); page++) {
-          const { text } = await getText(
+        const urls = new Set<string>();
+        const isPaged = s.url.includes('{page}');
+        const last = isPaged ? (s.max_pages ?? 1) : 1;
+        // One page more than wanted is looked at, to know whether jobs are left.
+        for (let page = 1; page <= (isPaged ? last + 1 : 1); page++) {
+          if (page > 1) await sleep(1000);
+          const found = await getText(
             s.url.replace('{page}', String(page)),
             fetchImpl,
             onRaw,
             log,
             ['page', s.name, String(page)],
-          );
-          const parsed = parseEmbeddedJobs(text, s);
-          const fresh = parsed.filter((j) => !got.some((g) => g.url === j.url));
+          )
+            .then(({ text }) => parseEmbeddedJobs(text, s))
+            .catch((e: Error) => {
+              if (page <= last) throw new Error(`page ${page}: ${e.message}`);
+              log(`${s.name}: can't tell if there are more jobs: ${e.message}`);
+              return [];
+            });
+          const fresh = found.filter((j) => !urls.has(j.url));
           if (!fresh.length) break;
-          got.push(...fresh);
-          await sleep(1000);
+          if (page > last) {
+            fail(`stopped at max_pages = ${last}, but there are more jobs`);
+            break;
+          }
+          for (const j of fresh) urls.add(j.url);
+          jobs.push(...fresh);
         }
       } else if (s.type === 'listing-jsonld') {
         const { text, url } = await getText(s.url, fetchImpl, onRaw, log, [
@@ -231,7 +238,10 @@ export async function fetchPageSources(
           s.name,
           'listing',
         ]);
-        for (const link of listingLinks(text, url, s.link ?? '/job')) {
+        const links = listingLinks(text, url, s.link ?? '/job');
+        let dead = 0;
+        let empty = 0;
+        for (const link of links) {
           try {
             const detail = (
               await getText(link, fetchImpl, onRaw, log, [
@@ -242,38 +252,35 @@ export async function fetchPageSources(
             ).text;
             const jp = extractJobPosting(detail);
             if (jp)
-              got.push(
+              jobs.push(
                 jobFromJsonLd(jp as JsonLdJobPosting, {
                   name: s.name,
                   url: link,
                 }),
               );
-            else log(`page source "${s.name}": no job posting in ${link}`);
+            else {
+              empty++;
+              log(`page source "${s.name}": no job posting in ${link}`);
+            }
           } catch (e) {
+            dead++;
             log(
               `page source "${s.name}": dead detail page ${link}: ${(e as Error).message}`,
             );
           }
           await sleep(500);
         }
+        if (dead + empty > 0)
+          fail(
+            `${dead + empty} of ${links.length} job pages gave no job: ${dead} could not be loaded, ${empty} had no job posting`,
+          );
       } else throw new Error(`unknown page source type "${s.type}"`);
-      if (!got.length)
+      if (jobs.length === before.jobs && errors.length === before.errors)
         throw new Error(
           'no jobs found (markup changed, or the board is empty)',
         );
-      const keep = s.keep_location ? new RegExp(s.keep_location, 'i') : null;
-      const kept = keep
-        ? got.filter((j) => !j.location || keep.test(j.location))
-        : got;
-      if (kept.length < got.length)
-        log(
-          `page source "${s.name}": ${got.length - kept.length} of ${got.length} jobs left out by keep_location`,
-        );
-      jobs.push(...kept);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      log(`page source "${s.name}" failed: ${msg}`);
-      errors.push({ company: s.name, error: msg });
+      fail(e instanceof Error ? e.message : String(e));
     }
   }
   return Object.assign(jobs, { errors });

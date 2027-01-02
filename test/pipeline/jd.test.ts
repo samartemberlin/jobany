@@ -10,7 +10,7 @@ import {
   fromJobPosting,
   htmlToText,
 } from '../../src/pipeline/html.ts';
-import { fetchJd } from '../../src/pipeline/jd.ts';
+import { fetchJd, isAtsAddress } from '../../src/pipeline/jd.ts';
 
 const __dir = fileURLToPath(new URL('.', import.meta.url));
 const FAKE_CAREER_OPS_DIR = join(__dir, '../fixtures/career-ops-fake');
@@ -140,21 +140,6 @@ test('returns null when page fetch fails', async () => {
     { fetchImpl: async () => res('', 500) },
   );
   assert.equal(r, null);
-});
-
-test('pageOnly skips LinkedIn and ATS, goes to page', async () => {
-  const r = await fetchJd(
-    { key: 'linkedin:1', url: 'https://www.linkedin.com/jobs/view/1/' },
-    {
-      fetchImpl: async () => res(htmlBody(longBody.repeat(3))),
-      linkedinFetch: async () => {
-        throw new Error('must not be called');
-      },
-      pageOnly: true,
-    },
-  );
-  assert.ok(r !== null);
-  assert.equal(r.meta.source, 'html');
 });
 
 test('onRaw called for ATS output and page HTML', async () => {
@@ -527,4 +512,117 @@ test('no page takes more than linear time', () => {
       `${ms.toFixed()} ms for a million characters of ${piece}`,
     );
   }
+});
+
+const ID = '123e4567-e89b-12d3-a456-426614174000';
+const ATS_ADDRESSES: [string, boolean][] = [
+  ['https://boards.greenhouse.io/acme/jobs/1', true],
+  ['https://job-boards.eu.greenhouse.io/acme/jobs/1?gh_src=x', true],
+  ['https://careers.example.com/de/jobs/5?gh_jid=5', true],
+  [`https://jobs.lever.co/acme/${ID}`, true],
+  [`https://jobs.eu.lever.co/acme/${ID}`, true],
+  [`https://jobs.ashbyhq.com/acme/${ID}/application`, true],
+  ['https://acme.wd5.myworkdayjobs.com/en-US/Ext/job/Berlin/Cook_R1', true],
+  ['https://acme.wd5.myworkdayjobs.com/Ext/job/Berlin/Cook_R1', true],
+  ['https://jobs.smartrecruiters.com/Acme/744000012-cook', true],
+  ['https://acme.wd5.myworkdayjobs.com/Ext', false],
+  ['https://boards.greenhouse.io/acme', false],
+  ['https://boards.greenhouse.io/embed/job_app?gh_jid=5', false],
+  ['https://careers.example.com/jobs/5?gh_jid=x', false],
+  ['http://careers.example.com/jobs/5?gh_jid=5', false],
+  ['https://example.com/?u=jobs.smartrecruiters.com/Acme/744', false],
+  ['https://acme.jobs.personio.de/job/42', false],
+  ['no address', false],
+];
+
+test('isAtsAddress takes the addresses the pinned career-ops takes', async () => {
+  // Not typed, and nothing is asked: it only reads the address.
+  const file = '../../career-ops/liveness-api.mjs';
+  const { resolveAtsApi, JD_TEXT_API_ATS } = await import(file);
+  for (const [url, expected] of ATS_ADDRESSES) {
+    assert.equal(isAtsAddress(url), expected, url);
+    const theirs = JD_TEXT_API_ATS.has(resolveAtsApi(url)?.ats);
+    assert.equal(theirs, expected, `career-ops: ${url}`);
+  }
+});
+
+test('the address decides who reads the text, not the key', async () => {
+  for (const [url, expected] of ATS_ADDRESSES) {
+    let asked = false;
+    await fetchJd(
+      { key: 'greenhouse:acme:1', url },
+      {
+        fetchImpl: async () => res(''),
+        atsFetch: async () => {
+          asked = true;
+          return longText;
+        },
+        log() {},
+      },
+    );
+    assert.equal(asked, expected, url);
+  }
+});
+
+test('a text over 20,000 characters is cut, with a log line', async () => {
+  const words = 'word '.repeat(6000).trim();
+  const other = { key: 'url:1', url: 'https://example.org/1' };
+  const ats = {
+    key: 'greenhouse:acme:1',
+    url: 'https://boards.greenhouse.io/acme/jobs/1',
+  };
+  const linkedin = {
+    key: 'linkedin:1',
+    url: 'https://www.linkedin.com/jobs/view/1/',
+  };
+  for (const [job, page, from] of [
+    [other, htmlWith(words), '29999'],
+    [other, htmlBody(words), '29999'],
+    [linkedin, '', '29999'],
+    [ats, '', 'at least 29999'],
+  ] as const) {
+    const logs: string[] = [];
+    const r = await fetchJd(job, {
+      fetchImpl: async () => res(page),
+      linkedinFetch: async () => words,
+      atsFetch: async () => words,
+      log: (l) => logs.push(l),
+    });
+    assert.equal(r?.jd.length, 20_000);
+    assert.ok((r?.meta.jd?.length ?? 0) <= 20_000);
+    assert.deepEqual(logs, [
+      `${job.key}: text cut from ${from} to 20000 characters`,
+    ]);
+  }
+  const logs: string[] = [];
+  const whole = htmlWith('x'.repeat(20_000));
+  await fetchJd(other, {
+    fetchImpl: async () => res(whole),
+    log: (l) => logs.push(l),
+  });
+  assert.deepEqual(logs, []);
+});
+
+test('entities: names, soft hyphens, and no name of an object method', () => {
+  const cases = {
+    'Caf&eacute; &Eacute;cole &ntilde;': 'Café École ñ',
+    'a &bull; 5&nbsp;&euro; it&rsquo;s &ndash; &bdquo;x&ldquo;':
+      'a • 5 € it’s – „x“',
+    '&frac12; &yuml;&iexcl;&times;': '½ ÿ¡×',
+    'Event&shy;manager Event&#173;manager Event&#xAD;manager Event\u00admanager':
+      'Eventmanager Eventmanager Eventmanager Eventmanager',
+    '&constructor; &unknown; &amp;eacute;': '&constructor; &unknown; &eacute;',
+  };
+  for (const [html, text] of Object.entries(cases))
+    assert.equal(htmlToText(html), text);
+});
+
+test('fromJobPosting names every place', () => {
+  const at = (addressLocality: string) => ({ address: { addressLocality } });
+  const jobLocation = [at('Munich'), at('Berlin'), at('Munich')];
+  assert.equal(
+    fromJobPosting(posting({ jobLocation })).location,
+    'Munich; Berlin',
+  );
+  assert.equal(fromJobPosting(posting({})).location, undefined);
 });

@@ -176,8 +176,9 @@ test('summary.json has the counts, the commits and the missed searches', async (
       {
         source: 'linkedin',
         query: 'NGO',
-        place: 'Remote',
-        why: 'out of time',
+        place: 'Germany',
+        remote: true,
+        why: 'no time',
         tries: 0,
         times: 3,
       },
@@ -216,7 +217,7 @@ test('summary.json has the counts, the commits and the missed searches', async (
   const log = printed.map((l) => l.slice(9));
   for (const line of [
     'MISSED     linkedin      "Event Coordinator" · Berlin · blocked after 9 tries',
-    'MISSED     linkedin      "NGO" · Remote · out of time · missed 3 times in a row',
+    'MISSED     linkedin      "NGO" · Germany, remote · no time · missed 3 times in a row',
     'card                   2',
     'sum                    3',
     'found                  3',

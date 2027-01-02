@@ -66,14 +66,14 @@ function preparedOf(filters: Filters): Prepared {
   return prepared;
 }
 
-/** One line without what would hide a word: umlauts as two characters, invisible characters, extra spaces. */
-const clean = (s = '') =>
+/** Without what would hide a word: umlauts as two characters, invisible characters. */
+const visible = (s = '') =>
   s
     .normalize('NFC')
     .replaceAll('\u200b', ' ') // the zero-width space stands between words
     .replace(/\p{Cf}/gu, '')
-    .replace(/\s+/g, ' ')
     .trim();
+const clean = (s?: string) => visible(s).replace(/\s+/g, ' ');
 
 /** Also finds "working student" in "WORKING_STUDENT", and gives it back as the source wrote it. */
 function employmentHit(value: string, phrases: Phrase[]): Hit | null {
@@ -90,7 +90,7 @@ export function judge(job: Job, filters: Filters): Verdict {
   const { places, want, drop } = preparedOf(filters);
   const title = clean(job.title);
   // The posting keeps its lines, for ^ and $ in patterns.
-  const jd = job.jd?.trim() ? job.jd.normalize('NFC') : '';
+  const jd = visible(job.jd);
   const values = {
     title,
     text: jd && `${title}\n${jd}`,

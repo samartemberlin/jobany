@@ -216,8 +216,8 @@ test('the overall time budget is respected: queries past deadline go to unreache
   );
   assert.equal(rows.length, 0);
   assert.deepEqual(rows.unreached, [
-    { location: 'Berlin', query: 'A' },
-    { location: 'Berlin', query: 'B' },
+    { location: 'Berlin', query: 'A', why: 'no time', tries: 0 },
+    { location: 'Berlin', query: 'B', why: 'no time', tries: 0 },
   ]);
   assert.equal(rows.errors.length, 0);
 });
@@ -1051,4 +1051,95 @@ test('rawGet: error body (429) goes to onRaw before the block is re-thrown (N3)'
     `expected error body in onRaw; got ${JSON.stringify(rawBodies)}`,
   );
   assert.ok(rawBodies.includes('ok body'), `expected success body in onRaw`);
+});
+
+const NOTHING = '<!DOCTYPE html>\n\n<!---->\n';
+const search = async (
+  fetchImpl: (url: string) => Promise<FetchResult>,
+  o: { minutes?: number; remote?: boolean } = {},
+) => {
+  resetLinkedinStats();
+  const logs: string[] = [];
+  const { minutes = 600, ...where } = o;
+  const rows = await fetchLinkedinSearch(
+    {
+      searches: [{ location: 'Berlin', ...where, queries: ['A'] }],
+      max_total_minutes: minutes,
+    },
+    { fetchImpl, sleep: noSleep, random: () => 0, log: (l) => logs.push(l) },
+  );
+  const { errors, unreached } = rows;
+  return { found: rows.length, errors, unreached, logs };
+};
+
+test('search: an answer that is no page of jobs is an error and its search not reached', async () => {
+  for (const body of ['', NOTHING, '<!doctype html><!-- nothing -->']) {
+    const r = await search(async () => res(200, body));
+    assert.deepEqual([r.errors, r.unreached], [[], []], body);
+  }
+  const card = '<li><div class="base-card"></div></li>';
+  for (const body of [
+    '<html>authwall</html>',
+    'Sign in',
+    '<div></div>',
+    card,
+  ]) {
+    for (const page of [0, 1]) {
+      const r = await search(
+        async (url) =>
+          res(200, url.includes(`start=${page * 10}`) ? body : searchHtml),
+        { remote: true },
+      );
+      assert.equal(r.found, page ? 3 : 0);
+      assert.match(
+        r.errors[0]?.error ?? '',
+        /^"A" @ Berlin: .*no page of jobs/,
+      );
+      assert.equal(r.errors.length, 1);
+      assert.deepEqual(r.unreached, [
+        {
+          location: 'Berlin',
+          query: 'A',
+          remote: true,
+          why: 'unreadable',
+          tries: 1,
+        },
+      ]);
+    }
+  }
+});
+
+test('search: cards without an id or a title are counted in the log', async () => {
+  const broken = searchHtml.replace('data-entity-urn=', 'data-x=');
+  const r = await search(async (url) =>
+    res(200, url.includes('start=0') ? broken : NOTHING),
+  );
+  assert.equal(r.found, 2);
+  assert.ok(
+    r.logs.includes('linkedin: 1 cards without an id or title left out'),
+  );
+  const whole = await search(async () => res(200, searchHtml));
+  assert.ok(!whole.logs.some((l) => l.includes('left out')));
+});
+
+test('search: a search not reached says why, and after how many tries of its last page', async () => {
+  const why = async (...args: Parameters<typeof search>) => {
+    const { unreached } = await search(...args);
+    assert.equal(unreached.length, 1);
+    return [unreached[0]!.why, unreached[0]!.tries];
+  };
+  const blocked = async () => res(429);
+  const tries = 1 + LINKEDIN_PACE.quickRetries + LINKEDIN_PACE.waitsMin.length;
+  assert.deepEqual(await why(blocked), ['blocked', tries]);
+  const onPage2 = async (url: string) =>
+    url.includes('start=10') ? res(429) : res(200, searchHtml);
+  assert.deepEqual(await why(onPage2), ['blocked', tries]);
+  // The time ends while it is blocked: before a quick retry, and before a long wait.
+  assert.deepEqual(await why(blocked, { minutes: 0.05 }), ['blocked', 1]);
+  assert.deepEqual(await why(blocked, { minutes: 1 }), ['blocked', 5]);
+  // No block, only no time.
+  assert.deepEqual(await why(async () => res(500), { minutes: 0.05 }), [
+    'no time',
+    1,
+  ]);
 });

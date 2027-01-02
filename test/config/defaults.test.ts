@@ -102,7 +102,6 @@ it('config/defaults/sources.yml holds exactly the known sources', () => {
         type: 'embedded-json',
         url: 'https://careers.vinted.com/de/jobs?city%5B0%5D=Berlin&page={page}',
         max_pages: 5,
-        keep_location: 'berlin|germany|deutschland|remote|europe|emea',
       },
       {
         name: 'WWF Deutschland',

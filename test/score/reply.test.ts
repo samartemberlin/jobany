@@ -43,10 +43,13 @@ test('parseReply: the lists that only explain may be missing', () => {
     unsure: undefined,
     german: null,
     other_languages: undefined,
+    deadline: undefined,
   });
+  assert.equal(reply.deadline, null);
   assert.deepEqual(reply.gaps, []);
   assert.deepEqual(reply.other_languages, []);
   assert.deepEqual(reply.german, { level: null, quote: null });
+  assert.deepEqual(parse({ german: {} }).reply.german, reply.german);
 });
 
 test('parseReply tolerates what the old code did: fence, prose, list dash, bare quotes in the reason', () => {

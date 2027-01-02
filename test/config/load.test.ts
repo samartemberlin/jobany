@@ -257,6 +257,11 @@ refusesAll('sources.yml', [
 
 refusesAll('sources.yml', [
   [
+    'a key pages no longer have',
+    'pages:\n  - name: X\n    type: embedded-json\n    url: https://x.example\n    keep_location: berlin\n',
+    [5, 'unknown key "keep_location" in entry "X" of "pages".'],
+  ],
+  [
     'a name that is a map',
     'rss:\n  - name: { a: b }\n    url: https://x.example\n',
     [2, '"name" of entry 1 of "rss" must be text.'],

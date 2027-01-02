@@ -1,5 +1,6 @@
 // Takes keys and tokens out of everything that is saved or printed.
-const MIN_LENGTH = 8;
+/** A shorter text could be part of any word. */
+export const MIN_LENGTH = 8;
 
 const hex = (n: number, digits: number): string =>
   n

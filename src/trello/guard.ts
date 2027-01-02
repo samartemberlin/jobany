@@ -66,7 +66,7 @@ export function guardBoard(api: TrelloApi, boardId: string): Board {
       // Trello also takes the short id from a board's address, but no card names its board that way.
       if (found.id !== boardId)
         throw new GuardError(
-          'board_id in config/settings.yml is not the full id of the board. Use the one setup prints.',
+          `board_id in config/settings.yml is not the full id of the board. Put this there: board_id: ${JSON.stringify(found.id)}`,
         );
       return found;
     },

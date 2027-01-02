@@ -6,7 +6,7 @@ import { appendFileSync } from 'node:fs';
 import { type Ask, askWith } from './connections/ask.ts';
 import { checkClaude } from './connections/claude.ts';
 import { readConfig } from './connections/config.ts';
-import { missing, refused, type Service } from './connections/fix.ts';
+import { keyProblem, type Service } from './connections/fix.ts';
 import { checkGoogle } from './connections/google.ts';
 import { checkTrello } from './connections/trello.ts';
 
@@ -56,15 +56,8 @@ export function checkConnections(deps: {
       const values = Object.fromEntries(
         secrets.map((s) => [s, deps.env[s] ?? '']),
       );
-      const empty = secrets.filter((s) => values[s] === '');
-      // A key with a space or line break was saved wrongly. fetch would throw on it, which looks like no answer.
-      const damaged = secrets.some((s) => !/^[\x21-\x7e]*$/.test(values[s]));
       const fix =
-        empty.length > 0
-          ? missing(name, empty)
-          : damaged
-            ? refused(name)
-            : await check(ask, values, deps.boardId);
+        keyProblem(name, values) ?? (await check(ask, values, deps.boardId));
       return { name, ok: fix === null, fix };
     }),
   );

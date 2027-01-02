@@ -5,13 +5,13 @@ Jobany is a TypeScript tool that finds jobs from career-ops, Arbeitsagentur and 
 ## Repo map
 
 ```
-.github/workflows/  ci.yml  check-connections.yml (reusable: called by a person's private repo)
+.github/workflows/  ci.yml  check-connections.yml  setup.yml  (the last two reusable: called by a person's private repo)
 career-ops/         submodule (pinned), never edited
 src/config/         load.ts  schema.ts  rules-check.ts  yaml-lines.ts  privacy.ts
 src/filter/         judge.ts  places.ts  employment.ts  phrases.ts  (drops jobs; no network)
-src/run/            check-connections.ts  connections/  (what the workflows start)
+src/run/            check-connections.ts  connections/  setup.ts  (what the workflows start)
                     sources-plan.ts  scan.ts  career-ops.ts  (one night's search)
-src/trello/         guard.ts  (the one way to the board)  client.ts  card-text.ts  markers.ts  hers.ts  …  (what the board says)
+src/trello/         guard.ts  (the one way to the board)  board-finder.ts  (finds or makes it, for setup only)  client.ts  card-text.ts  markers.ts  hers.ts  …  (what the board says)
 src/record/         record.ts  files.ts  log.ts  redact.ts  (files of a run, kept as artifacts; no keys in them)
 src/drive/          drive.ts  google.ts  docs.ts  names.ts  (a folder per job; never stops a run)
 .claude-plugin/     marketplace.json  (lets people add the plugin from this repo)

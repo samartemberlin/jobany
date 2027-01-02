@@ -44,7 +44,7 @@ export const oneLine = (text: string | null): string =>
  * GitHub's runner obeys "::command::" at the start of a line, which the time prevents, and the older "##[command]"
  * anywhere in it.
  */
-const defuse = (line: string): string =>
+export const defuse = (line: string): string =>
   line
     .replace(/\p{Cf}/gu, '')
     .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')

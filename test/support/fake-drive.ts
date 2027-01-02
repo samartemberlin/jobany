@@ -231,6 +231,7 @@ export function fakeDrive(o: { pageSize?: number; now?: () => Date } = {}) {
   };
 
   return {
+    fetch: fetchFake,
     files,
     asked,
     queries,
